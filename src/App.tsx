@@ -1,43 +1,82 @@
 import { useMemo, useState } from "react";
-import { Search, Home, Compass, Library, Heart, Plus, Play, Pause, SkipBack, SkipForward, Volume2, MoreHorizontal, Music2, Headphones, ListMusic, Clock3, Radio, X, Menu, Disc3, Sparkles } from "lucide-react";
+import {
+  Search, House, Compass, Library, Heart, Plus, Play, Pause, SkipBack,
+  SkipForward, Volume2, ListMusic, Clock3, Radio, X, Menu, Disc3,
+  ArrowUpRight, Headphones, AudioLines, ChevronRight, Sparkles
+} from "lucide-react";
 
-type Track={id:string;title:string;artist:string;cover:string;album?:string;duration?:string;audioUrl?:string};
-const tracks:Track[]=[
-{id:"1",title:"Tata",artist:"Aya Nakamura",album:"DNK",duration:"2:52",cover:"https://images.unsplash.com/photo-1534447677768-be436bb09401?w=500"},
-{id:"2",title:"Calm Down",artist:"Rema",album:"Rave & Roses",duration:"3:59",cover:"https://images.unsplash.com/photo-1516280440614-37939bbacd81?w=500"},
-{id:"3",title:"People",artist:"Libianca",album:"People",duration:"3:04",cover:"https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=500"},
-{id:"4",title:"Peru",artist:"Fireboy DML",album:"Playboy",duration:"2:42",cover:"https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=500"},
-{id:"5",title:"Last Last",artist:"Burna Boy",album:"Love, Damini",duration:"2:39",cover:"https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500"},
-{id:"6",title:"Soweto",artist:"Victony, Tempoe",album:"Outlaw",duration:"3:07",cover:"https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500"},
-{id:"7",title:"Water",artist:"Tyla",album:"TYLA",duration:"3:20",cover:"https://images.unsplash.com/photo-1506157786151-b8491531f063?w=500"},
-{id:"8",title:"Aïcha",artist:"Magic System",album:"1er Gaou",duration:"3:35",cover:"https://images.unsplash.com/photo-1524368535928-5b5e00ddc76b?w=500"}
+type Track = { id:string; title:string; artist:string; cover:string; album?:string; duration?:string; audioUrl?:string };
+const tracks:Track[] = [
+  {id:"1",title:"Tata",artist:"Aya Nakamura",album:"DNK",duration:"2:52",cover:"https://images.unsplash.com/photo-1534447677768-be436bb09401?w=500"},
+  {id:"2",title:"Calm Down",artist:"Rema",album:"Rave & Roses",duration:"3:59",cover:"https://images.unsplash.com/photo-1516280440614-37939bbacd81?w=500"},
+  {id:"3",title:"People",artist:"Libianca",album:"People",duration:"3:04",cover:"https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=500"},
+  {id:"4",title:"Peru",artist:"Fireboy DML",album:"Playboy",duration:"2:42",cover:"https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=500"},
+  {id:"5",title:"Last Last",artist:"Burna Boy",album:"Love, Damini",duration:"2:39",cover:"https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500"},
+  {id:"6",title:"Soweto",artist:"Victony, Tempoe",album:"Outlaw",duration:"3:07",cover:"https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500"},
+  {id:"7",title:"Water",artist:"Tyla",album:"TYLA",duration:"3:20",cover:"https://images.unsplash.com/photo-1506157786151-b8491531f063?w=500"},
+  {id:"8",title:"Aïcha",artist:"Magic System",album:"1er Gaou",duration:"3:35",cover:"https://images.unsplash.com/photo-1524368535928-5b5e00ddc76b?w=500"}
 ];
-const mixes=[{name:"Afro vibes",sub:"Les sons qui font bouger",cover:"https://images.unsplash.com/photo-1516280440614-37939bbacd81?w=700"},{name:"Nouveaux horizons",sub:"À la découverte",cover:"https://images.unsplash.com/photo-1506157786151-b8491531f063?w=700"},{name:"Douceur du soir",sub:"Laisse-toi porter",cover:"https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=700"},{name:"L'Afrique en rythme",sub:"Du continent au monde",cover:"https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=700"}];
-export default function App(){
- const [active,setActive]=useState("Accueil"),[query,setQuery]=useState(""),[playing,setPlaying]=useState<Track|null>(null),[isPlaying,setIsPlaying]=useState(false),[favorites,setFavorites]=useState<string[]>(()=>JSON.parse(localStorage.getItem("kora-favorites")||"[]")),[saved,setSaved]=useState<Track[]>(()=>JSON.parse(localStorage.getItem("kora-saved")||"[]")),[results,setResults]=useState<Track[]|null>(null),[loading,setLoading]=useState(false),[notice,setNotice]=useState(""),[mobileOpen,setMobileOpen]=useState(false);
- const visible=useMemo(()=>{const q=query.toLowerCase().trim();return q?tracks.filter(t=>(t.title+" "+t.artist+" "+t.album).toLowerCase().includes(q)):tracks},[query]);
- const play=(t:Track)=>{setPlaying(t);setIsPlaying(true);setNotice("Aperçu de démonstration : connecte un fournisseur musical autorisé pour écouter les titres.")};
- const toggleFav=(t:Track)=>{const next=favorites.includes(t.id)?favorites.filter(x=>x!==t.id):[...favorites,t.id];setFavorites(next);localStorage.setItem("kora-favorites",JSON.stringify(next))};
- const saveTrack=(t:Track)=>{if(!saved.some(x=>x.id===t.id)){const next=[...saved,t];setSaved(next);localStorage.setItem("kora-saved",JSON.stringify(next));setNotice("Ajouté à ta bibliothèque.")}};
- const searchApi=async()=>{if(!query.trim())return;setLoading(true);try{const r=await fetch("/api/music/search?q="+encodeURIComponent(query));const d=await r.json();if(!r.ok)throw new Error(d.error||"Recherche indisponible");const arr=Array.isArray(d)?d:(d.tracks||d.data||d.results||[]);setResults(arr.map((x:any,i:number)=>({id:String(x.id||i),title:x.title||x.name||"Titre sans nom",artist:x.artist||x.artists?.[0]?.name||"Artiste inconnu",cover:x.cover||x.album?.cover_medium||x.thumbnail||tracks[i%tracks.length].cover,audioUrl:x.preview||x.url})));setNotice("Résultats du fournisseur chargés.")}catch(e:any){setNotice(e.message||"Impossible de contacter le fournisseur.")}finally{setLoading(false)}};
- const list=results??visible;
- const nav=[{label:"Accueil",icon:Home},{label:"Explorer",icon:Compass},{label:"Ma bibliothèque",icon:Library}];
- const current=active==="Favoris"?tracks.filter(t=>favorites.includes(t.id)):active==="Ma bibliothèque"?saved:active==="Historique"?tracks.slice(0,3):list;
- return <div className="app-shell">
- <aside className={mobileOpen?"sidebar mobile-show":"sidebar"}><div className="brand"><div className="brand-mark"><span>K</span></div><span>KORA</span><button className="mobile-close" onClick={()=>setMobileOpen(false)}><X size={18}/></button></div>
- <div className="side-label">MENU</div><nav>{nav.map(n=><button key={n.label} className={active===n.label?"nav-item active":"nav-item"} onClick={()=>{setActive(n.label);setMobileOpen(false)}}><n.icon size={18}/>{n.label}</button>)}</nav>
- <div className="side-label collection-label">TA COLLECTION</div><nav><button className={active==="Favoris"?"nav-item active":"nav-item"} onClick={()=>setActive("Favoris")}><Heart size={18}/>Titres likés</button><button className={active==="Historique"?"nav-item active":"nav-item"} onClick={()=>setActive("Historique")}><Clock3 size={18}/>Récemment écoutés</button></nav>
- <div className="sidebar-bottom"><div className="mini-card"><div className="mini-orb"><Headphones size={20}/></div><strong>Ta musique, ton univers.</strong><p>Crée ta bibliothèque et garde tes découvertes.</p><button onClick={()=>setActive("Ma bibliothèque")}>Ma bibliothèque <span>↗</span></button></div><div className="side-foot">KORA MUSIC <span>VERSION 1.0</span></div></div></aside>
- {mobileOpen&&<div className="scrim" onClick={()=>setMobileOpen(false)}/>}
- <main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={()=>setMobileOpen(true)}><Menu/></button><div className="search-wrap"><Search size={18}/><input value={query} onChange={e=>{setQuery(e.target.value);setResults(null)}} onKeyDown={e=>e.key==="Enter"&&searchApi()} placeholder="Rechercher un titre, un artiste, un album..."/>{query&&<button onClick={()=>{setQuery("");setResults(null)}}><X size={16}/></button>}<kbd>↵</kbd></div><div className="top-actions"><span className="status-dot"/> <span className="status-text">ESPACE PERSONNEL</span><div className="avatar">K</div></div></header>
- <div className="content"><section className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> TON ESPACE MUSICAL</div><h1>{active==="Accueil"?"La musique te va si bien.":active}</h1><p className="subtitle">{active==="Accueil"?"Retrouve tes sons, explore de nouvelles vibes et compose ta bande-son.":"Retrouve ici tes morceaux et tes découvertes."}</p></div><div className="date-chip"><span className="date-dot"/> KORA · MUSIC FOR EVERY MOOD</div></section>
- {active==="Accueil"&&<><section className="hero"><div className="hero-bg"/><div className="hero-copy"><div className="hero-kicker">LA BANDE-SON DE TA VIE</div><h2>Chaque moment<br/>a son <em>rythme.</em></h2><p>Des découvertes qui te ressemblent. Des sons qui restent.</p><button className="hero-button" onClick={()=>play(tracks[1])}><Play size={16} fill="currentColor"/> Découvrir KORA</button></div><div className="hero-art"><div className="hero-disc"><div className="disc-center">K</div></div><div className="floating-note">♫</div><div className="hero-tag">AFRO<br/>FUSION</div></div><div className="hero-index">01 <span>/</span> 04</div></section>
- <section className="section"><div className="section-head"><div><div className="eyebrow">SÉLECTION KORA</div><h3>Des univers à explorer</h3></div><button className="text-link" onClick={()=>setActive("Explorer")}>Tout explorer <span>↗</span></button></div><div className="mix-grid">{mixes.map((m,i)=><button className="mix-card" key={m.name} onClick={()=>{setQuery(i===0?"afro":"");setActive("Explorer")}}><img src={m.cover} alt=""/><span className="mix-shade"/><span className="mix-info"><b>{m.name}</b><small>{m.sub}</small></span><span className="mix-play"><Play size={17} fill="currentColor"/></span></button>)}</div></section></>}
- <section className="section tracks-section"><div className="section-head"><div><div className="eyebrow">{active==="Accueil"?"À REDÉCOUVRIR":"TA SÉLECTION"}</div><h3>{active==="Accueil"?"Les titres du moment":active==="Favoris"?"Tes titres likés":active==="Ma bibliothèque"?"Ta bibliothèque":active==="Historique"?"Récemment écoutés": "Explorer la musique"}</h3></div>{active==="Accueil"&&<button className="text-link" onClick={()=>setActive("Explorer")}>Voir tout <span>↗</span></button>}</div>
- {active==="Explorer"&&<div className="api-search"><div><Radio size={17}/><span>Recherche catalogue connecté</span></div><button onClick={searchApi} disabled={loading}>{loading?"Recherche...":"Rechercher via API"} <Search size={15}/></button></div>}
- <div className="track-list"><div className="track-header"><span>#</span><span>TITRE</span><span>ALBUM</span><span>DURÉE</span><span/></div>{current.length===0?<div className="empty-state"><Disc3 size={30}/><b>Rien ici pour le moment</b><span>Ajoute des titres à tes favoris ou à ta bibliothèque.</span></div>:current.map((t,i)=><div className="track-row" key={t.id}><span className="track-number">{String(i+1).padStart(2,"0")}</span><button className="track-main" onClick={()=>play(t)}><img src={t.cover} alt=""/><span><b>{t.title}</b><small>{t.artist}</small></span></button><span className="album-name">{t.album||"—"}</span><span className="duration">{t.duration||"—"}</span><div className="track-actions"><button title="Favori" className={favorites.includes(t.id)?"liked":""} onClick={()=>toggleFav(t)}><Heart size={16} fill={favorites.includes(t.id)?"currentColor":"none"}/></button><button title="Ajouter à la bibliothèque" onClick={()=>saveTrack(t)}><Plus size={17}/></button><button title="Écouter" onClick={()=>play(t)}><Play size={15} fill="currentColor"/></button></div></div>)}</div></section>
- <footer><span>© 2026 KORA MUSIC</span><span>FAIT POUR LES PASSIONNÉS DE MUSIQUE <b>✳</b></span></footer></div></main>
- <div className="player"><div className="now-playing">{playing?<><img src={playing.cover} alt=""/><div><b>{playing.title}</b><small>{playing.artist}</small></div><button className={favorites.includes(playing.id)?"liked":""} onClick={()=>toggleFav(playing)}><Heart size={16} fill={favorites.includes(playing.id)?"currentColor":"none"}/></button></>:<><div className="player-placeholder"><Music2/></div><div><b>Aucun titre sélectionné</b><small>Choisis un morceau pour commencer</small></div></>}</div><div className="player-center"><div className="player-controls"><button><SkipBack size={17}/></button><button className="play-control" onClick={()=>{setIsPlaying(!isPlaying);if(!playing)setPlaying(tracks[0])}}>{isPlaying?<Pause size={17} fill="currentColor"/>:<Play size={17} fill="currentColor"/>}</button><button><SkipForward size={17}/></button></div><div className="progress-line"><span/><i/></div><div className="time-line"><span>--:--</span><span>{playing?.duration||"--:--"}</span></div></div><div className="player-right"><Volume2 size={17}/><div className="volume-line"><span/></div><ListMusic size={18}/></div></div>
- {notice&&<div className="toast" onClick={()=>setNotice("")}>{notice}<button><X size={14}/></button></div>}
- </div>
+const collections = [
+  {name:"Lagos after dark",tag:"ALTÉ · AFROBEATS",image:"https://images.unsplash.com/photo-1516280440614-37939bbacd81?w=800",tone:"gold"},
+  {name:"Nouveaux soleils",tag:"FRESH FINDS",image:"https://images.unsplash.com/photo-1506157786151-b8491531f063?w=800",tone:"blue"},
+  {name:"Racines & futur",tag:"AFRO FUSION",image:"https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800",tone:"red"}
+];
+export default function App() {
+  const [active,setActive]=useState("Découvrir");
+  const [query,setQuery]=useState("");
+  const [playing,setPlaying]=useState<Track|null>(null);
+  const [isPlaying,setIsPlaying]=useState(false);
+  const [favorites,setFavorites]=useState<string[]>(()=>JSON.parse(localStorage.getItem("kora-favorites")||"[]"));
+  const [saved,setSaved]=useState<Track[]>(()=>JSON.parse(localStorage.getItem("kora-saved")||"[]"));
+  const [results,setResults]=useState<Track[]|null>(null);
+  const [loading,setLoading]=useState(false);
+  const [notice,setNotice]=useState("");
+  const [mobileOpen,setMobileOpen]=useState(false);
+  const visible=useMemo(()=>{const q=query.toLowerCase().trim();return q?tracks.filter(t=>(t.title+" "+t.artist+" "+t.album).toLowerCase().includes(q)):tracks},[query]);
+  const play=(t:Track)=>{setPlaying(t);setIsPlaying(true);setNotice("Mode aperçu : connecte un fournisseur musical autorisé pour activer l’écoute complète.")};
+  const toggleFav=(t:Track)=>{const next=favorites.includes(t.id)?favorites.filter(x=>x!==t.id):[...favorites,t.id];setFavorites(next);localStorage.setItem("kora-favorites",JSON.stringify(next))};
+  const saveTrack=(t:Track)=>{if(!saved.some(x=>x.id===t.id)){const next=[...saved,t];setSaved(next);localStorage.setItem("kora-saved",JSON.stringify(next));setNotice("Ajouté à ta collection.")}};
+  const searchApi=async()=>{if(!query.trim())return;setLoading(true);try{const r=await fetch("/api/music/search?q="+encodeURIComponent(query));const d=await r.json();if(!r.ok)throw new Error(d.error||"Recherche indisponible");const arr=Array.isArray(d)?d:(d.tracks||d.data||d.results||[]);setResults(arr.map((x:any,i:number)=>({id:String(x.id||i),title:x.title||x.name||"Titre sans nom",artist:x.artist||x.artists?.[0]?.name||"Artiste inconnu",cover:x.cover||x.album?.cover_medium||x.thumbnail||tracks[i%tracks.length].cover,audioUrl:x.preview||x.url})));setNotice("Catalogue chargé.")}catch(e:any){setNotice(e.message||"Impossible de contacter le fournisseur.")}finally{setLoading(false)}};
+  const nav=[{label:"Découvrir",icon:House},{label:"Explorer",icon:Compass},{label:"Ma collection",icon:Library}];
+  const current=active==="Favoris"?tracks.filter(t=>favorites.includes(t.id)):active==="Ma collection"?saved:active==="Historique"?tracks.slice(0,3):results??visible;
+  const title=active==="Favoris"?"Tes titres sauvegardés":active==="Ma collection"?"Ta collection":active==="Historique"?"Dernières écoutes":active==="Explorer"?"Explore le catalogue":"La sélection du jour";
+  return <div className="kora-app">
+    <aside className={mobileOpen?"rail rail-open":"rail"}>
+      <div className="brand-lockup"><div className="brand-symbol">K<span>•</span></div><span className="brand-name">KORA</span><button className="rail-close" onClick={()=>setMobileOpen(false)}><X size={18}/></button></div>
+      <div className="rail-caption">TON ESPACE</div>
+      <nav className="rail-nav">{nav.map(n=><button key={n.label} className={active===n.label?"rail-link selected":"rail-link"} onClick={()=>{setActive(n.label);setMobileOpen(false)}}><n.icon size={18}/><span>{n.label}</span>{active===n.label&&<i/>}</button>)}</nav>
+      <div className="rail-caption collection-caption">TA MUSIQUE</div>
+      <nav className="rail-nav"><button className={active==="Favoris"?"rail-link selected":"rail-link"} onClick={()=>setActive("Favoris")}><Heart size={18}/><span>Favoris</span></button><button className={active==="Historique"?"rail-link selected":"rail-link"} onClick={()=>setActive("Historique")}><Clock3 size={18}/><span>Récemment écoutés</span></button></nav>
+      <div className="rail-bottom"><div className="rail-note"><AudioLines size={20}/><span>Une oreille sur le monde.<br/><b>Les racines dans le son.</b></span><span className="note-star">✳</span></div><div className="rail-footer"><span>KORA / 001</span><span>ÉDITION PERSONNELLE</span></div></div>
+    </aside>
+    {mobileOpen&&<div className="mobile-scrim" onClick={()=>setMobileOpen(false)}/>}
+    <main className="stage">
+      <header className="masthead"><button className="mobile-trigger" onClick={()=>setMobileOpen(true)}><Menu/></button><div className="issue-mark">MUSIC CULTURE <span>—</span> VOL. 01</div><div className="search-field"><Search size={17}/><input value={query} onChange={e=>{setQuery(e.target.value);setResults(null)}} onKeyDown={e=>e.key==="Enter"&&searchApi()} placeholder="Un titre, un artiste, une humeur…"/>{query&&<button onClick={()=>{setQuery("");setResults(null)}}><X size={15}/></button>}<kbd>↵</kbd></div><div className="profile-mark">K</div></header>
+      <div className="page-content">
+        <section className="intro-line"><div><div className="overline"><span className="overline-dot"/> LA MUSIQUE, SANS FRONTIÈRES</div><h1>{active==="Découvrir"?"Le son de maintenant.":active}</h1><p>Des scènes qui vibrent. Des artistes qui racontent. Des sons qui voyagent.</p></div><div className="edition-stamp"><span>ÉDITION</span><b>BF / 26</b><span>OUVERTE À TOUS LES SONS</span></div></section>
+        {active==="Découvrir"&&<>
+          <section className="feature-story">
+            <img className="feature-photo" src="https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=1800" alt="Concert en plein air"/>
+            <div className="feature-overlay"/>
+            <div className="feature-topline"><span><i/> À LA UNE</span><span>01 — 04 / KORA SELECTS</span></div>
+            <div className="feature-copy"><div className="feature-kicker">LA NOUVELLE VAGUE AFRICAINE</div><h2>Le futur a<br/>déjà son <em>rythme.</em></h2><p>Une traversée sonore entre Lagos, Abidjan, Accra et Ouagadougou.</p><button className="feature-cta" onClick={()=>{setActive("Explorer");setQuery("")}}>Explorer la sélection <ArrowUpRight size={17}/></button></div>
+            <div className="feature-side-note">SOUND<br/>OF THE<br/>CONTINENT <span>✳</span></div>
+            <div className="feature-index">KORA ORIGINALS <b>№ 001</b></div>
+          </section>
+          <section className="curation-section"><div className="section-heading"><div><div className="overline">CHOISI AVEC INTENTION</div><h2>Des univers, pas des algorithmes.</h2></div><button className="quiet-link" onClick={()=>setActive("Explorer")}>Toute la sélection <ArrowUpRight size={15}/></button></div>
+            <div className="collection-grid">{collections.map((c,i)=><button className={"collection-card "+c.tone} key={c.name} onClick={()=>{setActive("Explorer");setQuery(i===0?"afro":"");}}><img src={c.image} alt=""/><span className="collection-shade"/><span className="collection-count">0{i+1} / PLAYLIST</span><span className="collection-copy"><small>{c.tag}</small><b>{c.name}</b></span><span className="collection-arrow"><ArrowUpRight size={18}/></span></button>)}</div>
+          </section>
+          <section className="manifesto-strip"><span className="manifesto-mark">K.</span><p>Le monde écoute l’Afrique.<br/><b>L’Afrique donne le tempo.</b></p><span className="manifesto-right">CULTURE IN MOTION <Sparkles size={15}/></span></section>
+        </>}
+        <section className="tracks-section"><div className="section-heading track-heading"><div><div className="overline">{active==="Découvrir"?"EN ROTATION":"TA SÉLECTION"}</div><h2>{title}</h2></div>{active==="Découvrir"&&<button className="quiet-link" onClick={()=>setActive("Explorer")}>Voir le catalogue <ArrowUpRight size={15}/></button>}</div>
+          {active==="Explorer"&&<div className="catalog-tools"><div><Radio size={17}/><span>Catalogue externe</span><small>Recherche par fournisseur connecté</small></div><button onClick={searchApi} disabled={loading}>{loading?"Recherche…":"Lancer la recherche"} <Search size={15}/></button></div>}
+          <div className="song-table"><div className="song-table-head"><span>PISTE</span><span>TITRE / ARTISTE</span><span>PROJET</span><span>—</span><span/></div>
+          {current.length===0?<div className="empty-library"><Disc3 size={28}/><b>La page est encore vierge.</b><span>Les titres que tu gardes apparaîtront ici.</span></div>:current.map((t,i)=><div className="song-row" key={t.id}><span className="song-index">{String(i+1).padStart(2,"0")}</span><button className="song-identity" onClick={()=>play(t)}><img src={t.cover} alt=""/><span><b>{t.title}</b><small>{t.artist}</small></span></button><span className="song-album">{t.album||"Single"}</span><span className="song-duration">{t.duration||"—"}</span><div className="song-actions"><button title="Favori" className={favorites.includes(t.id)?"is-liked":""} onClick={()=>toggleFav(t)}><Heart size={16} fill={favorites.includes(t.id)?"currentColor":"none"}/></button><button title="Ajouter à la collection" onClick={()=>saveTrack(t)}><Plus size={17}/></button><button title="Lire" onClick={()=>play(t)}><Play size={14} fill="currentColor"/></button></div></div>)}</div>
+        </section>
+        <footer className="page-footer"><span>© KORA MUSIC — 2026</span><span>FAIT DE CULTURE, FAIT POUR DURER <b>✳</b></span></footer>
+      </div>
+    </main>
+    <div className="player-bar"><div className="player-track">{playing?<><img src={playing.cover} alt=""/><div><b>{playing.title}</b><small>{playing.artist}</small></div><button className={favorites.includes(playing.id)?"is-liked":""} onClick={()=>toggleFav(playing)}><Heart size={16} fill={favorites.includes(playing.id)?"currentColor":"none"}/></button></>:<><div className="player-art-placeholder"><Headphones size={19}/></div><div><b>Prêt pour la découverte ?</b><small>Sélectionne un titre</small></div></>}</div><div className="player-console"><div className="player-buttons"><button><SkipBack size={17}/></button><button className="main-play" onClick={()=>{setIsPlaying(!isPlaying);if(!playing)setPlaying(tracks[0])}}>{isPlaying?<Pause size={17} fill="currentColor"/>:<Play size={17} fill="currentColor"/>}</button><button><SkipForward size={17}/></button></div><div className="player-progress"><span/><i/></div><div className="player-times"><span>0:00</span><span>{playing?.duration||"0:00"}</span></div></div><div className="player-extra"><Volume2 size={17}/><div className="volume-track"><span/></div><ListMusic size={18}/></div></div>
+    {notice&&<div className="notice-toast" onClick={()=>setNotice("")}>{notice}<button><X size={14}/></button></div>}
+  </div>;
 }
