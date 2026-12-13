@@ -1,6 +1,6 @@
 # KORA
 
-KORA est une expérience musicale orientée découverte, pensée mobile-first avec une identité visuelle originale.
+Application de découverte musicale, frontend Vite/React, backend serverless Vercel et comptes/favoris Supabase.
 
 ## Démarrer
 ```bash
@@ -8,23 +8,15 @@ npm install
 npm run dev
 ```
 
-## Catalogue Boomplay (API officielle)
-La recherche utilise le **Boomplay Open API**, pas le scraping du site consommateur.
+## Variables Vercel
+- `VITE_SUPABASE_URL`: URL du projet Supabase.
+- `VITE_SUPABASE_ANON_KEY`: clé publishable Supabase (clé publique, utilisable côté navigateur).
+- `RAPIDAPI_KEY`: clé RapidAPI secrète, uniquement utilisée par la fonction serverless.
 
-1. Demande l'accès développeur auprès de Boomplay et crée une application.
-2. Récupère les identifiants officiels `app_id` et `app_secret`.
-3. Configure dans Vercel (Production, Preview et Development si nécessaire) :
-   - `BOOMPLAY_APP_ID`
-   - `BOOMPLAY_APP_SECRET`
-4. Redéploie le projet.
+Configurer les variables pour Production, Preview et Development, puis redéployer.
 
-Le serveur échange les identifiants contre un jeton OAuth, puis recherche titres, artistes, albums et playlists dans le marché BF. Les secrets restent côté serveur. Les résultats contiennent des métadonnées et des liens Boomplay ; ils ne donnent pas automatiquement une licence de streaming.
-
-## Spotify
-KORA ne scrape pas Spotify. Les conditions développeur de Spotify interdisent le crawling/scraping et limitent l'utilisation de sa plateforme et de ses contenus. Toute intégration Spotify éventuelle doit respecter les autorisations, les règles de marque et les restrictions applicables. Les lecteurs Spotify officiels peuvent être utilisés pour des contenus précis lorsque cela est autorisé, mais ils ne constituent pas une licence de catalogue pour KORA.
+## Recherche musicale
+La recherche appelle `POST https://audio-music-streaming.p.rapidapi.com/api/spotify_direct/search` depuis `/api/spotify_direct/search` côté serveur. Les résultats sont des métadonnées et liens Spotify ; cette API ne fournit pas nécessairement de flux audio intégral. La lecture se poursuit via Spotify.
 
 ## Supabase
-Le client est initialisé si `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` sont fournis.
-
-## Déploiement
-Compatible Vercel. Les variables `BOOMPLAY_APP_ID` et `BOOMPLAY_APP_SECRET` sont des secrets serveur : ne jamais les préfixer par `VITE_` ni les exposer au navigateur.
+L'authentification e-mail/mot de passe et les favoris utilisent les tables `profiles` et `favorites` sécurisées par RLS.
