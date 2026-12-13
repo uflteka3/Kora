@@ -59,6 +59,11 @@ export default async function handler(req: any, res: any) {
     const artists = collection(payload, "artists").map((item: RawItem) => normalize(item, "Artiste")).filter((item: any) => item.id);
     const albums = collection(payload, "albums").map((item: RawItem) => normalize(item, "Album")).filter((item: any) => item.id);
     const playlists = collection(payload, "playlists").map((item: RawItem) => normalize(item, "Playlist")).filter((item: any) => item.id);
+    for (const track of tracks) {
+      if (track.image) continue;
+      const matchingArtist = artists.find((artist: any) => artist.image && track.subtitle.toLowerCase().includes(artist.title.toLowerCase()));
+      if (matchingArtist) track.image = matchingArtist.image;
+    }
     if (!tracks.length && !artists.length && !albums.length && !playlists.length) {
       const fallback = unwrap(payload).map((item: RawItem) => normalize(item, "Titre")).filter((item: any) => item.id && item.title !== "Sans titre");
       tracks.push(...fallback);
