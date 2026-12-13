@@ -24,12 +24,13 @@ const collection = (payload: any, key: string): RawItem[] => {
 };
 const firstImage = (item: RawItem) => item?.images?.[0]?.url || item?.album?.images?.[0]?.url || item?.album_image || item?.album_image_url || item?.album_artwork || item?.artwork_url || item?.thumbnail || item?.image_url || item?.image || item?.artwork || item?.cover || item?.cover_url || "";
 const artistsText = (item: RawItem) => {
+  const direct = item?.artist_name || item?.artist_names || item?.artists_names || item?.subtitle || item?.album_artist;
+  if (typeof direct === "string" && direct.trim()) return direct;
   const artists = item?.artists || item?.artist || item?.creator || [];
   if (typeof artists === "string") return artists;
   if (!Array.isArray(artists)) return artists?.name || "";
   return artists.map((artist: any) => typeof artist === "string" ? artist : artist?.name || "").filter(Boolean).join(", ");
-};
-const normalize = (item: RawItem, kind: string) => ({
+};const normalize = (item: RawItem, kind: string) => ({
   id: String(item?.id || item?.uri || item?.spotify_id || item?.url || item?.permalink_url || ""),
   title: String(item?.name || item?.title || item?.track_name || "Sans titre"),
   subtitle: artistsText(item) || item?.album?.name || item?.album_name || item?.owner?.display_name || item?.description || "Artiste à découvrir",
