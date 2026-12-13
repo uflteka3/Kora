@@ -16,27 +16,32 @@ export function MiniPlayer({ player, onOpen }: { player: Player; onOpen: () => v
         <span><b>{track.title}</b><small>{track.artist}</small></span>
       </button>
       <button onClick={player.previous} aria-label="Précédent"><Icon name="previous" size={18} /></button>
-      {track.source !== "spotify" && <button onClick={player.toggle} aria-label={playing ? "Pause" : "Lire"}><Icon name={playing ? "pause" : "play"} size={20} /></button>}
+      <button onClick={player.toggle} aria-label={playing ? "Pause" : "Lire"}><Icon name={playing ? "pause" : "play"} size={20} /></button>
       <button onClick={player.next} aria-label="Suivant"><Icon name="next" size={18} /></button>
       <i style={{ width: `${duration ? (time / duration) * 100 : 0}%` }} />
     </div>
   );
 }
 
-// Barres décoratives, propres à chaque titre, qui se colorent avec la lecture.
-function Wave({ seed, progress }: { seed: string; progress: number }) {
-  let n = [...seed].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7);
+// Les 21 cordes de la kora : elles vibrent pendant la lecture et servent de barre de position.
+function Strings({ player }: { player: Player }) {
+  const { time, duration, playing } = player;
+  const progress = duration ? time / duration : 0;
   return (
-    <div className="wave" aria-hidden="true">
-      {Array.from({ length: 48 }, (_, i) => {
-        n = (n * 137 + 29) % 9973;
-        return <i key={i} className={i / 48 < progress ? "done" : ""} style={{ height: `${18 + (n % 82)}%` }} />;
-      })}
+    <div className={playing ? "strings playing" : "strings"}>
+      {Array.from({ length: 21 }, (_, i) => (
+        <i key={i} className={(i + 0.5) / 21 <= progress ? "done" : ""}
+          style={{ height: `${55 + Math.abs(10 - i) * 4.5}%`, animationDelay: `${(i % 7) * -0.13}s` }} />
+      ))}
+      <input type="range" min={0} max={duration || 1} step={1} value={Math.min(time, duration || 1)}
+        onChange={(e) => player.seek(Number(e.target.value))} aria-label="Position dans le titre" />
     </div>
   );
 }
 
-export function FullPlayer({ player, liked, onLike, onClose }: Props & { onClose: () => void }) {
+const SLEEP = [0, 15, 30, 60];
+
+export function FullPlayer({ player, liked, onLike, onClose, sleep, onSleep }: Props & { onClose: () => void; sleep: number; onSleep: (minutes: number) => void }) {
   const [showQueue, setShowQueue] = useState(false);
   const { track, playing, time, duration } = player;
   if (!track) return null;
@@ -46,16 +51,12 @@ export function FullPlayer({ player, liked, onLike, onClose }: Props & { onClose
       <div className="full-inner">
         <header>
           <button onClick={onClose} aria-label="Fermer le lecteur"><Icon name="down" /></button>
-          <span>{video ? "Lecture vidéo" : track.source === "spotify" ? "Spotify" : "Lecture audio"}</span>
+          <span>{video ? "Clip" : "En écoute"}</span>
           <button onClick={() => setShowQueue((v) => !v)} aria-label="File d'attente"><Icon name="list" /></button>
         </header>
 
-        {showQueue && !video ? null : (
-          video ? <div className="video-slot" id="video-slot" />
-          : track.source === "spotify"
-            ? <iframe className="spotify" title="Lecteur Spotify" src={`https://open.spotify.com/embed/track/${encodeURIComponent(track.id)}?theme=0`} allow="autoplay; encrypted-media" />
-            : <div className="art"><Cover src={track.image} seed={track.title} /></div>
-        )}
+        {video ? <div className="video-slot" id="video-slot" />
+          : !showQueue && <div className={playing ? "calabash playing" : "calabash"}><Cover src={track.image} seed={track.title} /></div>}
 
         <div className="now">
           <span><h2>{track.title}</h2><p>{track.artist}</p></span>
@@ -67,11 +68,9 @@ export function FullPlayer({ player, liked, onLike, onClose }: Props & { onClose
           <div className="queue">
             <TrackList tracks={player.queue} current={track} onPlay={player.jump} />
           </div>
-        ) : track.source !== "spotify" && (
+        ) : (
           <>
-            {!video && <Wave seed={track.title} progress={duration ? time / duration : 0} />}
-            <input type="range" min={0} max={duration || 1} step={1} value={Math.min(time, duration || 1)}
-              onChange={(e) => player.seek(Number(e.target.value))} aria-label="Position dans le titre" />
+            <Strings player={player} />
             <div className="times"><span>{formatTime(time)}</span><span>{formatTime(duration)}</span></div>
           </>
         )}
@@ -79,14 +78,17 @@ export function FullPlayer({ player, liked, onLike, onClose }: Props & { onClose
         <div className="controls">
           <button className={player.shuffle ? "on" : ""} onClick={player.toggleShuffle} aria-pressed={player.shuffle} aria-label="Aléatoire"><Icon name="shuffle" /></button>
           <button onClick={player.previous} aria-label="Précédent"><Icon name="previous" size={28} /></button>
-          <button className="big" disabled={track.source === "spotify"} onClick={player.toggle} aria-label={playing ? "Pause" : "Lire"}><Icon name={playing ? "pause" : "play"} size={30} /></button>
+          <button className="big" onClick={player.toggle} aria-label={playing ? "Pause" : "Lire"}><Icon name={playing ? "pause" : "play"} size={30} /></button>
           <button onClick={player.next} aria-label="Suivant"><Icon name="next" size={28} /></button>
           <button className={player.repeat ? "on" : ""} onClick={player.toggleRepeat} aria-pressed={player.repeat} aria-label="Répéter"><Icon name="repeat" /></button>
         </div>
 
         <footer>
           <button className={showQueue ? "pill on" : "pill"} onClick={() => setShowQueue((v) => !v)}>File d'attente</button>
-          {track.url && <a className="pill" href={track.url} target="_blank" rel="noreferrer">Page d'origine</a>}
+          <button className={sleep ? "pill on" : "pill"} onClick={() => onSleep(SLEEP[(SLEEP.indexOf(sleep) + 1) % SLEEP.length])}>
+            {sleep ? `Arrêt dans ${sleep} min` : "Minuteur"}
+          </button>
+          {track.url && <a className="pill" href={track.url} target="_blank" rel="noreferrer">Original</a>}
         </footer>
       </div>
     </div>

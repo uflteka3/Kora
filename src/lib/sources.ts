@@ -13,7 +13,7 @@ function audiusUrl(path: string, params: Record<string, string> = {}) {
 
 async function audius(path: string, params?: Record<string, string>): Promise<any[]> {
   const response = await fetch(audiusUrl(path, params));
-  if (!response.ok) throw new Error(`Audius ne répond pas (${response.status}).`);
+  if (!response.ok) throw new Error(`Les morceaux ne se chargent pas (${response.status}).`);
   return (await response.json()).data || [];
 }
 
@@ -96,17 +96,4 @@ export async function searchYouTube(query: string): Promise<Track[]> {
   }));
   youtubeCache.set(cacheKey, tracks);
   return tracks;
-}
-
-export async function searchSpotify(query: string): Promise<Track[]> {
-  const data = await getJson("/api/spotify_direct/search?q=" + encodeURIComponent(query));
-  return (data.results?.tracks || []).map((item: any) => ({
-    source: "spotify",
-    id: item.id,
-    title: item.title,
-    artist: item.subtitle,
-    image: item.image || "",
-    duration: Number(item.duration) || undefined,
-    url: item.url
-  }));
 }

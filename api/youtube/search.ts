@@ -4,7 +4,7 @@ export default async function handler(req: any, res: any) {
   const q = String(req.query.q || "").trim().slice(0, 100);
   if (q.length < 2) return res.status(400).json({ error: "Saisis au moins deux caractères." });
   const key = (globalThis as any).process?.env?.YOUTUBE_API_KEY;
-  if (!key) return res.status(503).json({ error: "YouTube n'est pas encore configuré : ajoute YOUTUBE_API_KEY dans Vercel puis redéploie." });
+  if (!key) return res.status(503).json({ error: "Les clips ne sont pas encore configurés sur ce site." });
   const url = new URL("https://www.googleapis.com/youtube/v3/search");
   const params = { part: "snippet", type: "video", videoCategoryId: "10", videoEmbeddable: "true", maxResults: "20", q, key };
   Object.entries(params).forEach(([name, value]) => url.searchParams.set(name, value));
@@ -13,7 +13,7 @@ export default async function handler(req: any, res: any) {
     const body: any = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
       const quota = body?.error?.errors?.some((e: any) => String(e.reason).toLowerCase().includes("quota")) || upstream.status === 429;
-      return res.status(quota ? 429 : 502).json({ error: quota ? "Quota YouTube du jour atteint. Réessaie demain." : "YouTube a refusé la recherche. Vérifie la clé API." });
+      return res.status(quota ? 429 : 502).json({ error: quota ? "Limite de recherche de clips atteinte pour aujourd'hui." : "La recherche de clips a été refusée." });
     }
     const items = (body.items || []).filter((item: any) => item?.id?.videoId).map((item: any) => ({
       id: item.id.videoId,
@@ -24,6 +24,6 @@ export default async function handler(req: any, res: any) {
     res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=43200");
     return res.status(200).json({ items });
   } catch {
-    return res.status(502).json({ error: "Impossible de joindre YouTube." });
+    return res.status(502).json({ error: "Impossible de charger les clips." });
   }
 }

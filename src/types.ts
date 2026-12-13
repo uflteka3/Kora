@@ -1,4 +1,4 @@
-export type Source = "audius" | "youtube" | "local" | "spotify";
+export type Source = "audius" | "youtube" | "local";
 
 export type Track = {
   source: Source;
@@ -25,8 +25,7 @@ export const trackKey = (track: Track) => `${track.source}:${track.id}`;
 export const SOURCE_LABEL: Record<Source, string> = {
   audius: "Audio",
   local: "MP3",
-  youtube: "Vidéo",
-  spotify: "Spotify"
+  youtube: "Clip"
 };
 
 export const formatTime = (seconds?: number) => {

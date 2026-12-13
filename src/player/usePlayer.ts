@@ -14,7 +14,7 @@ function loadYouTubeApi() {
     window.onYouTubeIframeAPIReady = () => resolve(window.YT);
     const script = document.createElement("script");
     script.src = "https://www.youtube.com/iframe_api";
-    script.onerror = () => { youtubeApi = null; script.remove(); reject(new Error("Lecteur YouTube injoignable.")); };
+    script.onerror = () => { youtubeApi = null; script.remove(); reject(new Error("Le lecteur vidéo ne se charge pas.")); };
     document.head.appendChild(script);
   });
   return youtubeApi;
@@ -137,7 +137,6 @@ export function usePlayer(onStart: (track: Track) => void) {
         });
         return;
       }
-      if (track.source === "spotify") return;
       const source = track.source === "local" ? await localUrl(track.id) : audiusStream(track.id);
       if (track.source === "local") objectUrl = source;
       if (cancelled) return;

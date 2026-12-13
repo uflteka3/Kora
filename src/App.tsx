@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
-import { albumTracks, artistDetails, searchAudius, searchSpotify, searchYouTube, trending } from "./lib/sources";
+import { albumTracks, artistDetails, searchAudius, searchYouTube, trending } from "./lib/sources";
 import { importFiles, listLocal, removeLocal } from "./lib/local";
 import { useStored } from "./lib/storage";
 import { usePlayer } from "./player/usePlayer";
 import { FullPlayer, MiniPlayer, VideoDock } from "./player/PlayerViews";
 import { ArtistRow, Cover, Section, TrackList } from "./components";
 import { Icon, type IconName } from "./icons";
-import { trackKey, type Artist, type Source, type Track } from "./types";
+import { trackKey, type Artist, type Track } from "./types";
+import { useInstall } from "./lib/pwa";
 
 type View = "home" | "explore" | "library" | "profile" | "artist";
 
-const PLAYLISTS = ["Afrobeats", "Coupé-décalé", "Gospel", "Rap burkinabè", "Amapiano", "Mandingue"];
+const BANDS = ["Afrobeats", "Coupé-décalé", "Gospel", "Rap burkinabè", "Amapiano", "Mandingue"];
 const MOODS: { label: string; genre?: string; icon: IconName }[] = [
   { label: "Tendances", icon: "trend" },
   { label: "Hip-hop", genre: "Hip-Hop/Rap", icon: "drum" },
@@ -25,36 +26,49 @@ const NAV: { view: View; label: string; icon: IconName }[] = [
   { view: "library", label: "Bibliothèque", icon: "library" },
   { view: "profile", label: "Profil", icon: "user" }
 ];
-const SEARCH_SOURCES: { source: Source; label: string }[] = [
-  { source: "audius", label: "Audius" },
-  { source: "youtube", label: "YouTube" },
-  { source: "spotify", label: "Spotify" }
-];
+const greeting = () => {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Bonjour" : hour < 18 ? "Bon après-midi" : "Bonsoir";
+};
 
 export default function App() {
   const [view, setView] = useState<View>("home");
   const [expanded, setExpanded] = useState(false);
-  const [recent, setRecent] = useStored<Track[]>("kora.recent", []);
-  const [favorites, setFavorites] = useStored<Track[]>("kora.favorites", []);
+  const [savedRecent, setRecent] = useStored<Track[]>("kora.recent", []);
+  const [savedFavorites, setFavorites] = useStored<Track[]>("kora.favorites", []);
   const [follows, setFollows] = useStored<string[]>("kora.follows", []);
   const player = usePlayer((track) =>
     setRecent((list) => [track, ...list.filter((t) => trackKey(t) !== trackKey(track))].slice(0, 12)));
+
+  // Les anciens titres d'une source retirée ne sont plus lisibles.
+  const readable = (t: Track) => ["audius", "youtube", "local"].includes(t.source);
+  const recent = savedRecent.filter(readable);
+  const favorites = savedFavorites.filter(readable);
+  const install = useInstall();
+
+  const [sleep, setSleep] = useState(0);
+  useEffect(() => {
+    if (!sleep) return;
+    const timer = window.setTimeout(() => { player.pause(); setSleep(0); }, sleep * 60000);
+    return () => window.clearTimeout(timer);
+  }, [sleep]);
 
   const [mood, setMood] = useState(MOODS[0]);
   const [home, setHome] = useState<{ tracks: Track[]; artists: Artist[] }>({ tracks: [], artists: [] });
   const [homeState, setHomeState] = useState("Chargement des titres…");
 
+  const [local, setLocal] = useState<Track[]>([]);
   const [query, setQuery] = useState("");
-  const [source, setSource] = useState<Source>("audius");
   const [results, setResults] = useState<{ tracks: Track[]; artists: Artist[] }>({ tracks: [], artists: [] });
   const [searchState, setSearchState] = useState("");
+  const [clips, setClips] = useState<{ query: string; tracks: Track[]; state: string }>({ query: "", tracks: [], state: "" });
   const searchId = useRef(0);
+  const clipId = useRef(0);
 
   const [artist, setArtist] = useState<Artist | null>(null);
   const [artistData, setArtistData] = useState<{ tracks: Track[]; albums: { id: string; name: string; image: string }[] }>({ tracks: [], albums: [] });
   const [artistState, setArtistState] = useState("");
 
-  const [local, setLocal] = useState<Track[]>([]);
   const [libraryState, setLibraryState] = useState("");
 
   const [session, setSession] = useState<Session | null>(null);
@@ -62,8 +76,8 @@ export default function App() {
 
   const play = (list: Track[], at: number) => {
     player.play(list, at);
-    // Vidéo et Spotify ont besoin d'être à l'écran : on ouvre le grand lecteur.
-    if (list[at].source === "youtube" || list[at].source === "spotify") setExpanded(true);
+    // Un clip doit être à l'écran : on ouvre le grand lecteur.
+    if (list[at].source === "youtube") setExpanded(true);
   };
 
   const go = (next: View) => { setView(next); setExpanded(false); window.scrollTo(0, 0); };
@@ -74,45 +88,58 @@ export default function App() {
     setHome((h) => ({ ...h, tracks: [] }));
     trending(mood.genre)
       .then((data) => { if (live) { setHome(data); setHomeState(data.tracks.length ? "" : "Aucun titre pour cette humeur."); } })
-      .catch(() => live && setHomeState("Audius est injoignable. Vérifie ta connexion, ou importe tes MP3."));
+      .catch(() => live && setHomeState("Pas de connexion aux morceaux. Tes MP3 restent disponibles dans la bibliothèque."));
     return () => { live = false; };
   }, [mood]);
 
-  const runSearch = async (text: string, from: Source) => {
+  const searchSongs = async (text: string) => {
     const id = ++searchId.current;
     setResults({ tracks: [], artists: [] });
-    if (text.trim().length < 2) return setSearchState("");
+    if (text.length < 2) return setSearchState("");
     setSearchState("Recherche…");
     try {
-      const data = from === "audius"
-        ? await searchAudius(text.trim())
-        : { tracks: await (from === "youtube" ? searchYouTube : searchSpotify)(text.trim()), artists: [] };
+      const data = await searchAudius(text);
       if (id !== searchId.current) return;
       setResults(data);
-      setSearchState(data.tracks.length || data.artists.length ? "" : "Aucun résultat. Essaie une autre source ou un autre nom.");
+      setSearchState("");
     } catch (error) {
       if (id === searchId.current) setSearchState(error instanceof Error ? error.message : "Recherche indisponible.");
     }
   };
 
-  // Audius cherche pendant la saisie. YouTube et Spotify attendent la validation (quotas limités).
-  useEffect(() => {
-    if (source !== "audius") return;
-    const timer = window.setTimeout(() => runSearch(query, "audius"), 400);
-    return () => window.clearTimeout(timer);
-  }, [query, source]);
-
-  const chooseSource = (next: Source) => {
-    setSource(next);
-    searchId.current++;
-    setResults({ tracks: [], artists: [] });
-    setSearchState("");
-    if (next !== "audius") runSearch(query, next);
+  // Les clips sont limités par jour : on ne les cherche qu'à la validation.
+  const searchClips = async (text: string) => {
+    const id = ++clipId.current;
+    if (text.length < 2) return;
+    setClips({ query: text, tracks: [], state: "Recherche des clips…" });
+    try {
+      const tracks = await searchYouTube(text);
+      if (id === clipId.current) setClips({ query: text, tracks, state: tracks.length ? "" : "Aucun clip trouvé." });
+    } catch (error) {
+      if (id === clipId.current) setClips({ query: text, tracks: [], state: error instanceof Error ? error.message : "Clips indisponibles." });
+    }
   };
 
-  const searchFor = (text: string, from: Source = "audius") => {
-    setQuery(text); setSource(from); go("explore");
-    if (from !== "audius") runSearch(text, from);
+  useEffect(() => {
+    const timer = window.setTimeout(() => searchSongs(query.trim()), 400);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const searchFor = (text: string) => { setQuery(text); go("explore"); searchClips(text); };
+
+  const text = query.trim();
+  const clipsShown = clips.query === text && text.length >= 2;
+  const mine = text.length >= 2 ? local.filter((t) => `${t.title} ${t.artist}`.toLowerCase().includes(text.toLowerCase())) : [];
+  const nothing = text.length >= 2 && !searchState && !results.tracks.length && !results.artists.length && !mine.length;
+
+  // Un mélange audio : mes fichiers, mes favoris et les titres du moment.
+  const playMix = () => {
+    const pool = [...new Map([...local, ...favorites, ...home.tracks].filter((t) => t.source !== "youtube").map((t) => [trackKey(t), t])).values()];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    if (pool.length) play(pool, 0);
   };
 
   const openArtist = async (next: Artist) => {
@@ -212,9 +239,9 @@ export default function App() {
   );
 
   const searchBox = (
-    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); if (view !== "explore") go("explore"); runSearch(query, source); }}>
+    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); if (view !== "explore") go("explore"); searchClips(query.trim()); (document.activeElement as HTMLElement)?.blur(); }}>
       <Icon name="search" size={18} />
-      <input type="search" value={query} placeholder="Titre ou artiste" aria-label="Rechercher"
+      <input type="search" value={query} placeholder="Un titre, un artiste…" aria-label="Rechercher"
         onChange={(e) => { setQuery(e.target.value); if (view !== "explore") go("explore"); }} />
     </form>
   );
@@ -235,7 +262,7 @@ export default function App() {
           <>
             {view === "home" ? (
               <header className="hello">
-                <h1>Ton son,<br />ton monde</h1>
+                <h1><small>{greeting()}</small>Que joue ta kora ?</h1>
                 <button className="avatar" onClick={() => go("profile")} aria-label="Mon profil">
                   {session ? session.user.email?.[0].toUpperCase() : <Icon name="user" />}
                 </button>
@@ -247,20 +274,22 @@ export default function App() {
 
         {view === "home" && (
           <>
-            <Section title="Playlists à explorer">
-              <div className="scroller">
-                {PLAYLISTS.map((name, i) => (
-                  <button key={name} className={`playlist tone-${i % 4}`} onClick={() => searchFor(name)}>
-                    <Icon name="music" size={30} /><span>{name}</span>
-                  </button>
-                ))}
+            <button className="mix" onClick={playMix} disabled={!local.length && !home.tracks.length && !favorites.length}>
+              <span><b>Mon mélange</b><small>Tes titres et ceux du moment, dans le désordre</small></span>
+              <i><Icon name="play" size={24} /></i>
+            </button>
+            {install.available && (
+              <div className="install">
+                <span><b>Installe Kora</b><small>{install.hint || "Une icône sur ton écran, comme une vraie application."}</small></span>
+                {!install.hint && <button className="pill on" onClick={install.prompt}>Installer</button>}
+                <button className="chip" onClick={install.dismiss} aria-label="Masquer">✕</button>
               </div>
-            </Section>
-            <Section title="Tes sources">
-              <div className="categories">
-                <button className="tone-1" onClick={() => go("library")}><Icon name="music" size={20} />Mes MP3</button>
-                <button className="tone-2" onClick={() => searchFor(query || "Afrobeats")}><Icon name="compass" size={20} />Audius</button>
-                <button className="tone-3" onClick={() => searchFor(query, "youtube")}><Icon name="video" size={20} />YouTube</button>
+            )}
+            <Section title="Les pagnes">
+              <div className="scroller">
+                {BANDS.map((name, i) => (
+                  <button key={name} className={`band weave-${i % 3}`} onClick={() => searchFor(name)}><span>{name}</span></button>
+                ))}
               </div>
             </Section>
             <Section title="Selon ton humeur">
@@ -293,21 +322,29 @@ export default function App() {
 
         {view === "explore" && (
           <>
-            <div className="tabs" role="tablist">
-              {SEARCH_SOURCES.map((s) => (
-                <button key={s.source} role="tab" aria-selected={source === s.source} onClick={() => chooseSource(s.source)}>{s.label}</button>
-              ))}
-            </div>
-            {source !== "audius" && <button className="button wide" onClick={() => runSearch(query, source)}>Chercher sur {source === "youtube" ? "YouTube" : "Spotify"}</button>}
-            {searchState && <p className="notice" role="status">{searchState}</p>}
+            {!text && (
+              <div className="scroller">
+                {BANDS.map((name) => <button key={name} className="pill" onClick={() => searchFor(name)}>{name}</button>)}
+              </div>
+            )}
+            {text.length >= 2 && !clipsShown && <button className="button wide" onClick={() => searchClips(text)}><Icon name="video" size={18} /> Voir aussi les clips</button>}
             {results.artists.length > 0 && <Section title="Artistes"><ArtistRow artists={results.artists} onOpen={openArtist} /></Section>}
+            {mine.length > 0 && <Section title="Dans tes fichiers"><TrackList tracks={mine} current={player.track} onPlay={(i) => play(mine, i)} /></Section>}
+            {clipsShown && (
+              <Section title="Clips">
+                {clips.tracks.length > 0 && <p className="credit">Vidéos YouTube</p>}
+                {clips.state && <p className="notice" role="status">{clips.state}</p>}
+                <TrackList tracks={clips.tracks} current={player.track} onPlay={(i) => play(clips.tracks, i)} />
+              </Section>
+            )}
+            {searchState && <p className="notice" role="status">{searchState}</p>}
             {results.tracks.length > 0 && (
-              <Section title="Titres">
+              <Section title="Morceaux">
                 <TrackList tracks={results.tracks} current={player.track} onPlay={(i) => play(results.tracks, i)}
                   onArtist={(t) => openArtist({ source: "audius", id: t.artistId!, name: t.artist, image: t.image })} />
               </Section>
             )}
-            {!query && <p className="notice">Tape un nom pour chercher.</p>}
+            {nothing && !clipsShown && <p className="notice">Aucun morceau à ce nom. Essaie les clips.</p>}
           </>
         )}
 
@@ -322,7 +359,7 @@ export default function App() {
               onClick={() => setFollows((list) => list.includes(artist.id) ? list.filter((x) => x !== artist.id) : [...list, artist.id])}>
               {follows.includes(artist.id) ? "Suivi" : "Suivre"}
             </button>
-            {artist.followers !== undefined && <p className="muted">{artist.followers.toLocaleString("fr-FR")} abonnés sur Audius</p>}
+            {artist.followers !== undefined && <p className="muted">{artist.followers.toLocaleString("fr-FR")} abonnés</p>}
             {artistData.albums.length > 0 && (
               <Section title="Discographie">
                 <div className="scroller">
@@ -386,7 +423,7 @@ export default function App() {
       </main>
 
       {!expanded && <MiniPlayer player={player} onOpen={() => setExpanded(true)} />}
-      {expanded && <FullPlayer player={player} liked={isLiked(player.track)} onLike={toggleLike} onClose={() => setExpanded(false)} />}
+      {expanded && <FullPlayer sleep={sleep} onSleep={setSleep} player={player} liked={isLiked(player.track)} onLike={toggleLike} onClose={() => setExpanded(false)} />}
       <VideoDock player={player} expanded={expanded} />
     </div>
   );
