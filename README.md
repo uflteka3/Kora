@@ -1,22 +1,19 @@
 # KORA
 
-Application de découverte musicale, frontend Vite/React, backend serverless Vercel et comptes/favoris Supabase.
+Lecteur de musique personnel : Vite/React, fonctions serveur Vercel, comptes et favoris Supabase.
 
-## Démarrer
-```bash
-npm install
-npm run dev
-```
+## Sources
+| Source | Lecture | Configuration |
+|---|---|---|
+| Mes MP3 | Audio, fichiers gardés dans le navigateur | Aucune |
+| Audius | Audio en titres complets | `VITE_AUDIUS_API_KEY` si nécessaire |
+| YouTube | Lecteur vidéo officiel, visible, en pause si la page est masquée | `YOUTUBE_API_KEY` (100 recherches par jour par défaut) |
+| Spotify | Lecteur intégré Spotify | `RAPIDAPI_KEY` |
 
-## Variables Vercel
-- `VITE_SUPABASE_URL`: URL du projet Supabase.
-- `VITE_SUPABASE_ANON_KEY`: clé publishable Supabase (clé publique, utilisable côté navigateur).
-- `RAPIDAPI_KEY`: clé RapidAPI secrète, uniquement utilisée par la fonction serverless.
+## Mise en route
+1. Variables Vercel : voir `.env.example`.
+2. Supabase : exécuter `supabase/favorites.sql` dans le SQL Editor.
+3. `npm install` puis `npm run dev` (les fonctions `/api` demandent `vercel dev`).
 
-Configurer les variables pour Production, Preview et Development, puis redéployer.
-
-## Recherche musicale
-La recherche appelle `POST https://audio-music-streaming.p.rapidapi.com/api/spotify_direct/search` depuis `/api/spotify_direct/search` côté serveur. Les résultats sont des métadonnées et liens Spotify ; cette API ne fournit pas nécessairement de flux audio intégral. La lecture se poursuit via Spotify.
-
-## Supabase
-L'authentification e-mail/mot de passe et les favoris utilisent les tables `profiles` et `favorites` sécurisées par RLS.
+## Clé YouTube
+Google Cloud Console > nouveau projet > activer « YouTube Data API v3 » > Identifiants > Créer une clé API. La restreindre à cette API.

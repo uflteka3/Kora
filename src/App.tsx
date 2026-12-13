@@ -1,46 +1,393 @@
-import { useEffect, useMemo, useState } from "react";
-import { Search, Home, Compass, Library, Heart, Play, Music2, Radio, Mic2, Headphones, ArrowUpRight, ChevronRight, Menu, X, Disc3, Sparkles, AudioLines } from "lucide-react";
-import { supabase } from "./lib/supabase";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
-import type { FormEvent } from "react";
+import { supabase } from "./lib/supabase";
+import { albumTracks, artistDetails, searchAudius, searchSpotify, searchYouTube, trending } from "./lib/sources";
+import { importFiles, listLocal, removeLocal } from "./lib/local";
+import { useStored } from "./lib/storage";
+import { usePlayer } from "./player/usePlayer";
+import { FullPlayer, MiniPlayer, VideoDock } from "./player/PlayerViews";
+import { ArtistRow, Cover, Section, TrackList } from "./components";
+import { Icon, type IconName } from "./icons";
+import { trackKey, type Artist, type Source, type Track } from "./types";
 
-type Item={id:string;title:string;subtitle:string;image?:string;url?:string;preview?:string;kind:string;duration?:string};
-type Catalog={tracks:Item[];artists:Item[];albums:Item[];playlists:Item[]};
-const emptyCatalog:Catalog={tracks:[],artists:[],albums:[],playlists:[]};
-const moods=[{name:"Afrobeats",tag:"01",tone:"sunset",icon:"✳"},{name:"Gospel",tag:"02",tone:"violet",icon:"♫"},{name:"Hip-hop",tag:"03",tone:"lime",icon:"↗"},{name:"R&B",tag:"04",tone:"rose",icon:"♡"}];
-const art=["https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=900","https://images.unsplash.com/photo-1516280440614-37939bbacd81?w=900","https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=900"];
-export default function App(){
- const [session,setSession]=useState<Session|null>(null); const [authOpen,setAuthOpen]=useState(false); const [authMode,setAuthMode]=useState<"login"|"signup">("login"); const [authEmail,setAuthEmail]=useState(""); const [authPassword,setAuthPassword]=useState(""); const [authBusy,setAuthBusy]=useState(false); const [authMessage,setAuthMessage]=useState("");
- const [query,setQuery]=useState(""); const [active,setActive]=useState("Découvrir"); const [mobileMenu,setMobileMenu]=useState(false);
- const [catalog,setCatalog]=useState<Catalog>(emptyCatalog); const [discovery,setDiscovery]=useState<Catalog>(emptyCatalog); const [discoveryLoading,setDiscoveryLoading]=useState(true); const [discoveryError,setDiscoveryError]=useState(""); const [loading,setLoading]=useState(false); const [error,setError]=useState("");
- const [selected,setSelected]=useState<Item|null>(null); const [liked,setLiked]=useState<string[]>([]); const [favoriteItems,setFavoriteItems]=useState<Item[]>([]);
- const hasResults=Object.values(catalog).some(a=>a.length);
- useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>setSession(data.session));const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,nextSession)=>setSession(nextSession));return()=>subscription.unsubscribe()},[]);
- useEffect(()=>{if(!supabase||!session?.user)return;supabase.from("favorites").select("provider_item_id,title,subtitle,artwork_url,item_url").eq("user_id",session.user.id).eq("provider","spotify").then(({data})=>{if(data){setLiked(data.map(row=>row.provider_item_id));setFavoriteItems(data.map(row=>({id:row.provider_item_id,title:row.title,subtitle:row.subtitle||"Spotify",image:row.artwork_url||"",url:row.item_url||"",kind:"Titre"})))}})},[session?.user?.id]);
- useEffect(()=>{let live=true;(async()=>{setDiscoveryLoading(true);setDiscoveryError("");try{let response=await fetch("/api/spotify_direct/search?q=afrobeats");let data=await response.json();let results=data.results||emptyCatalog;if(!response.ok)throw new Error(data.error||"Catalogue indisponible.");if(!Object.values(results).some((items:any)=>items?.length)){response=await fetch("/api/spotify_direct/search?q=Burna%20Boy");data=await response.json();if(!response.ok)throw new Error(data.error||"Catalogue indisponible.");results=data.results||emptyCatalog;}if(live)setDiscovery(results);if(!Object.values(results).some((items:any)=>items?.length)&&live)setDiscoveryError("Le catalogue n’a renvoyé aucun titre pour le moment.");}catch(e){if(live)setDiscoveryError(e instanceof Error?e.message:"Impossible de charger les découvertes.");}finally{if(live)setDiscoveryLoading(false);}})();return()=>{live=false}},[]);
- useEffect(()=>{if(query.trim().length<2){setCatalog(emptyCatalog);setError("");return;}let live=true;const timer=window.setTimeout(async()=>{setLoading(true);setError("");try{const r=await fetch("/api/spotify_direct/search?q="+encodeURIComponent(query.trim()));const data=await r.json();if(!r.ok)throw new Error(data.error||"Recherche indisponible.");if(live)setCatalog(data.results||emptyCatalog);}catch(e){if(live)setError(e instanceof Error?e.message:"Impossible de joindre le catalogue.");}finally{if(live)setLoading(false);}},420);return()=>{live=false;window.clearTimeout(timer)}},[query]);
- const groups=useMemo(()=>[{key:"tracks",label:"Titres",items:catalog.tracks},{key:"artists",label:"Artistes",items:catalog.artists},{key:"albums",label:"Albums",items:catalog.albums},{key:"playlists",label:"Playlists",items:catalog.playlists}].filter(g=>g.items.length),[catalog]);
- const choose=(item:Item)=>{setSelected(item)};
- const toggleLike=async(id:string)=>{if(!supabase||!session?.user){setAuthOpen(true);return}if(!selected)return;const wasLiked=liked.includes(id);if(wasLiked){const {error}=await supabase.from("favorites").delete().eq("user_id",session.user.id).eq("provider","spotify").eq("provider_item_id",id);if(!error){setLiked(v=>v.filter(x=>x!==id));setFavoriteItems(v=>v.filter(x=>x.id!==id))}}else{const {error}=await supabase.from("favorites").insert({user_id:session.user.id,provider:"spotify",provider_item_id:id,item_type:"track",title:selected.title,subtitle:selected.subtitle,artwork_url:selected.image||null,item_url:selected.url||null});if(!error){setLiked(v=>[...v,id]);setFavoriteItems(v=>[selected,...v.filter(x=>x.id!==id)])}}};
- const submitAuth=async(e:FormEvent)=>{e.preventDefault();if(!supabase){setAuthMessage("Configuration Supabase absente dans Vercel.");return}setAuthBusy(true);setAuthMessage("");try{const result=authMode==="login"?await supabase.auth.signInWithPassword({email:authEmail,password:authPassword}):await supabase.auth.signUp({email:authEmail,password:authPassword});if(result.error)throw result.error;if(authMode==="signup"&&!result.data.session)setAuthMessage("Compte créé. Vérifie ton e-mail pour confirmer l'inscription.");else{setAuthOpen(false);setAuthPassword("")}}catch(err){setAuthMessage(err instanceof Error?err.message:"Connexion impossible.")}finally{setAuthBusy(false)}};
- const signOut=async()=>{if(supabase)await supabase.auth.signOut();setAuthOpen(false);setLiked([]);setFavoriteItems([])};
- const discoveryTracks=discovery.tracks.slice(0,8);
- const nav=["Découvrir","Explorer","Ma bibliothèque"];
- return <div className="kora">
-  <aside className={"sidebar"+(mobileMenu?" open":"")}><button className="close-menu" onClick={()=>setMobileMenu(false)}><X/></button><button className="logo" onClick={()=>{setActive("Découvrir");setQuery("")}}><span className="logo-symbol">K<span>✳</span></span><span>KORA</span></button><div className="side-caption">TON UNIVERS SONORE</div><nav>{nav.map((n,i)=>{const I=[Home,Compass,Library][i];return <button key={n} className={active===n?"nav-active":""} onClick={()=>{setActive(n);setMobileMenu(false);if(n!=="Explorer")setQuery("")}}><I size={18}/>{n}</button>})}</nav><div className="sidebar-line"/><div className="side-caption">TES AMBIANCES</div>{moods.map(m=><button className="side-mood" key={m.name} onClick={()=>{setQuery(m.name);setActive("Explorer");setMobileMenu(false)}}><i className={m.tone}>{m.icon}</i>{m.name}</button>)}<div className="sidebar-bottom"><div className="side-orbit">✳</div><b>La musique nous relie.</b><p>Découvre les voix et les rythmes qui font vibrer le continent.</p><span>KORA · SOUND WITHOUT BORDERS</span></div></aside>
-  <main className="main"><header className="topbar"><button className="menu-button" onClick={()=>setMobileMenu(true)}><Menu/></button><div className="breadcrumb">KORA <span>/</span> {active.toUpperCase()}</div><div className="top-actions"><span className="region">BURKINA FASO <i/></span><button className="profile" onClick={()=>setAuthOpen(true)} title={session?.user.email||"Se connecter"}>{session?"✓":"K"}</button></div></header>
-   <div className="content">
-    <div className="search-wrap"><Search size={18}/><input value={query} onChange={e=>{setQuery(e.target.value);setActive("Explorer")}} placeholder="Recherche un artiste, un titre, un album…"/><kbd>⌕</kbd></div>
-    {active==="Ma bibliothèque"&&query.trim().length<2?<section className="results-area"><div className="eyebrow">TON ESPACE PERSONNEL</div><div className="results-title"><h1>Ma <em>bibliothèque</em></h1><span>{session?`${favoriteItems.length} favori(s)`:"Connecte-toi pour retrouver tes favoris"}</span></div>{!session?<div className="empty-state"><Heart/><b>Ta musique t’attend.</b><span>Connecte-toi pour enregistrer tes titres favoris.</span><button className="hero-cta" onClick={()=>setAuthOpen(true)}>Se connecter</button></div>:favoriteItems.length===0?<div className="empty-state"><Heart/><b>Aucun favori pour le moment.</b><span>Ouvre un titre et ajoute-le à tes favoris.</span></div>:<div className="result-list">{favoriteItems.map(item=><button className="result-item" key={item.id} onClick={()=>choose(item)}><img src={item.image||art[1]}/><span><b>{item.title}</b><small>{item.subtitle}</small></span><i>Favori</i><ArrowUpRight size={16}/></button>)}</div>}</section>:query.trim().length>=2?<section className="results-area"><div className="eyebrow">LE CATALOGUE KORA <span>· RECHERCHE</span></div><div className="results-title"><h1>Résultats pour <em>« {query} »</em></h1><span>{loading?"Recherche…":hasResults?"Catalogue Spotify":" "}</span></div>{loading&&<div className="loading-line"><i/></div>}{error&&<div className="notice"><b>Catalogue non connecté</b><p>{error}</p><small>La recherche Spotify nécessite RAPIDAPI_KEY dans les variables serveur Vercel.</small></div>}{!loading&&!error&&!hasResults&&<div className="empty-state"><Disc3/><b>Aucun résultat pour le moment.</b><span>Essaie un autre nom d'artiste ou de morceau.</span></div>}{groups.map(g=><div className="result-group" key={g.key}><div className="section-heading"><div><span>CATALOGUE</span><h2>{g.label}</h2></div><small>{g.items.length} résultat(s)</small></div><div className={g.key==="artists"?"artist-results":"result-list"}>{g.items.map(item=><button className="result-item" key={item.id} onClick={()=>choose(item)}><img src={item.image||art[1]} /><span><b>{item.title}</b><small>{item.subtitle}</small></span><i>{item.kind}</i><ArrowUpRight size={16}/></button>)}</div></div>)}</section>:<><section className="discovery-section"><div className="section-heading"><div><span>À ÉCOUTER ET À EXPLORER</span><h2>Premières découvertes</h2></div><button onClick={()=>{setQuery("afrobeats");setActive("Explorer")}}>Voir le catalogue <ArrowUpRight size={15}/></button></div>{discoveryLoading?<div className="discovery-loading">On cherche des sons pour toi…</div>:discoveryTracks.length?<div className="discovery-grid">{discoveryTracks.map(item=><button className="discovery-card" key={item.id} onClick={()=>choose(item)}><img src={item.image||art[1]} loading="lazy"/><span><b>{item.title}</b><small>{item.subtitle}</small></span><i><Play size={15} fill="currentColor"/></i></button>)}</div>:<div className="discovery-empty"><Music2/><b>Le catalogue musical ne répond pas encore.</b><span>{discoveryError||"Réessaie dans un instant."}</span><button onClick={()=>{setQuery("afrobeats");setActive("Explorer")}}>Réessayer la recherche</button></div>}</section>
-     <section className="hero"><div className="hero-image" style={{backgroundImage:"linear-gradient(90deg,rgba(4,25,29,.98) 0%,rgba(4,25,29,.79) 48%,rgba(4,25,29,.12) 100%),url("+art[0]+")"}}/><div className="hero-content"><div className="eyebrow"><i/> LE SON D'UN CONTINENT EN MOUVEMENT</div><h1>La musique<br/>n'a <em>pas de frontières.</em></h1><p>Des nouvelles voix aux rythmes qui traversent les générations. Entre dans ton prochain univers sonore.</p><button className="hero-cta" onClick={()=>document.querySelector<HTMLInputElement>(".search-wrap input")?.focus()}>Explorer le catalogue <ArrowUpRight size={17}/></button></div><div className="hero-index"><span>01</span><i/> DISCOVER MORE</div><div className="hero-stamp">KORA<br/><b>AFRICA<br/>IN MOTION</b></div></section>
-     <section className="mood-section"><div className="section-heading"><div><span>CHOISIS TA VIBRATION</span><h2>Explorer les univers</h2></div><button onClick={()=>setActive("Explorer")}>Tous les univers <ArrowUpRight size={15}/></button></div><div className="mood-cards">{moods.map(m=><button key={m.name} className={"mood-card "+m.tone} onClick={()=>{setQuery(m.name);setActive("Explorer")}}><span>{m.tag}</span><b>{m.name}</b><i>{m.icon}</i><small>Explorer le genre ↗</small></button>)}</div></section>
-     <section className="editorial"><div className="editorial-copy"><span className="eyebrow">L'ESPRIT KORA · 001</span><h2>Plus qu'une écoute.<br/><em>Une découverte.</em></h2><p>Recherche un artiste, un morceau ou un album dans le catalogue musical connecté. Les fiches et les liens proviennent des sources autorisées.</p><button onClick={()=>document.querySelector<HTMLInputElement>(".search-wrap input")?.focus()}>Trouver ma musique <ArrowUpRight size={16}/></button></div><div className="editorial-art"><img src={art[1]}/><div className="art-note"><AudioLines/><span>FEEL<br/>EVERY<br/>FREQUENCY</span></div></div></section>
-     <section className="source-note"><div className="source-icon"><Headphones/></div><div><b>Un catalogue connecté. Des artistes respectés.</b><p>KORA interroge son catalogue musical via RapidAPI pour les métadonnées et les liens disponibles. La lecture se fait via les services et lecteurs autorisés.</p></div><span>BUILT FOR DISCOVERY</span></section></>}
-   </div>
-  </main>
-  {authOpen&&<div className="detail-backdrop" onClick={()=>setAuthOpen(false)}><form className="detail-panel auth-panel" onSubmit={submitAuth} onClick={e=>e.stopPropagation()}><button type="button" className="detail-close" onClick={()=>setAuthOpen(false)}><X/></button><span className="eyebrow">TON ESPACE KORA</span><h2>{session?"Ton compte":"Bienvenue"}</h2>{session?<><p>{session.user.email}</p><button type="button" className="auth-submit" onClick={signOut}>Se déconnecter</button></>:<><p>Connecte-toi pour retrouver tes favoris sur tous tes appareils.</p><input type="email" required autoComplete="email" placeholder="Adresse e-mail" value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/><input type="password" required minLength={6} autoComplete={authMode==="login"?"current-password":"new-password"} placeholder="Mot de passe" value={authPassword} onChange={e=>setAuthPassword(e.target.value)}/>{authMessage&&<small className="auth-message">{authMessage}</small>}<button className="auth-submit" disabled={authBusy}>{authBusy?"Patiente…":authMode==="login"?"Se connecter":"Créer mon compte"}</button><button type="button" className="auth-switch" onClick={()=>{setAuthMode(authMode==="login"?"signup":"login");setAuthMessage("")}}>{authMode==="login"?"Créer un compte":"J'ai déjà un compte"}</button></>}</form></div>}
-  {selected&&<div className="detail-backdrop" onClick={()=>setSelected(null)}><div className="detail-panel" onClick={e=>e.stopPropagation()}><button className="detail-close" onClick={()=>setSelected(null)}><X/></button><img src={selected.image||art[2]}/><span className="eyebrow">{selected.kind.toUpperCase()} · LECTEUR SPOTIFY</span><h2>{selected.title}</h2><p>{selected.subtitle}</p>{selected.kind==="Titre"&&/^[A-Za-z0-9]{22}$/.test(selected.id)?<div className="spotify-embed-wrap"><span className="spotify-embed-label">ÉCOUTER SANS QUITTER KORA</span><iframe className="spotify-embed" src={"https://open.spotify.com/embed/track/"+selected.id+"?utm_source=generator&theme=0"} title={"Lecteur Spotify : "+selected.title} width="100%" height="152" frameBorder="0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"/></div>:<div className="embed-unavailable">Le lecteur intégré est disponible lorsque tu ouvres une fiche de morceau.</div>}<div className="detail-actions"><button onClick={()=>toggleLike(selected.id)} className="detail-like"><Heart fill={liked.includes(selected.id)?"currentColor":"none"}/> {liked.includes(selected.id)?"Enregistré":"Ajouter aux favoris"}</button>{selected.url&&<a href={selected.url} target="_blank" rel="noreferrer">Ouvrir sur Spotify <ArrowUpRight size={16}/></a>}</div><small className="detail-foot">La lecture intégrée est fournie par Spotify. Une connexion Spotify et la disponibilité du titre peuvent être nécessaires selon ton pays et ton compte.</small></div></div>}
-  <footer className="player-dock"><div className="dock-left"><div className="dock-cover"><Music2/></div><div><b>{selected?.title||"Ta prochaine découverte"}</b><small>{selected?.subtitle||"Recherche un titre pour commencer"}</small></div><button className="dock-heart" onClick={()=>selected&&toggleLike(selected.id)}><Heart size={16} fill={selected&&liked.includes(selected.id)?"currentColor":"none"}/></button></div><div className="dock-center"><div className="dock-controls"><span className="dock-embed-note">LECTEUR SPOTIFY INTÉGRÉ DANS LA FICHE DU TITRE</span></div></div><div className="dock-right"><span><Headphones size={15}/> LECTURE VIA SOURCE AUTORISÉE</span></div></footer>
-  <nav className="mobile-nav">{nav.map((n,i)=>{const I=[Home,Compass,Library][i];return <button key={n} className={active===n?"active":""} onClick={()=>{setActive(n);if(n!=="Explorer")setQuery("")}}><I/><span>{n}</span></button>})}</nav>
- </div>
+type View = "home" | "explore" | "library" | "profile" | "artist";
+
+const PLAYLISTS = ["Afrobeats", "Coupé-décalé", "Gospel", "Rap burkinabè", "Amapiano", "Mandingue"];
+const MOODS: { label: string; genre?: string; icon: IconName }[] = [
+  { label: "Tendances", icon: "trend" },
+  { label: "Hip-hop", genre: "Hip-Hop/Rap", icon: "drum" },
+  { label: "R&B", genre: "R&B/Soul", icon: "moon" },
+  { label: "Électro", genre: "Electronic", icon: "spark" }
+];
+const NAV: { view: View; label: string; icon: IconName }[] = [
+  { view: "home", label: "Accueil", icon: "home" },
+  { view: "explore", label: "Explorer", icon: "compass" },
+  { view: "library", label: "Bibliothèque", icon: "library" },
+  { view: "profile", label: "Profil", icon: "user" }
+];
+const SEARCH_SOURCES: { source: Source; label: string }[] = [
+  { source: "audius", label: "Audius" },
+  { source: "youtube", label: "YouTube" },
+  { source: "spotify", label: "Spotify" }
+];
+
+export default function App() {
+  const [view, setView] = useState<View>("home");
+  const [expanded, setExpanded] = useState(false);
+  const [recent, setRecent] = useStored<Track[]>("kora.recent", []);
+  const [favorites, setFavorites] = useStored<Track[]>("kora.favorites", []);
+  const [follows, setFollows] = useStored<string[]>("kora.follows", []);
+  const player = usePlayer((track) =>
+    setRecent((list) => [track, ...list.filter((t) => trackKey(t) !== trackKey(track))].slice(0, 12)));
+
+  const [mood, setMood] = useState(MOODS[0]);
+  const [home, setHome] = useState<{ tracks: Track[]; artists: Artist[] }>({ tracks: [], artists: [] });
+  const [homeState, setHomeState] = useState("Chargement des titres…");
+
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState<Source>("audius");
+  const [results, setResults] = useState<{ tracks: Track[]; artists: Artist[] }>({ tracks: [], artists: [] });
+  const [searchState, setSearchState] = useState("");
+  const searchId = useRef(0);
+
+  const [artist, setArtist] = useState<Artist | null>(null);
+  const [artistData, setArtistData] = useState<{ tracks: Track[]; albums: { id: string; name: string; image: string }[] }>({ tracks: [], albums: [] });
+  const [artistState, setArtistState] = useState("");
+
+  const [local, setLocal] = useState<Track[]>([]);
+  const [libraryState, setLibraryState] = useState("");
+
+  const [session, setSession] = useState<Session | null>(null);
+  const [auth, setAuth] = useState({ email: "", password: "", signup: false, message: "", busy: false });
+
+  const play = (list: Track[], at: number) => {
+    player.play(list, at);
+    // Vidéo et Spotify ont besoin d'être à l'écran : on ouvre le grand lecteur.
+    if (list[at].source === "youtube" || list[at].source === "spotify") setExpanded(true);
+  };
+
+  const go = (next: View) => { setView(next); setExpanded(false); window.scrollTo(0, 0); };
+
+  useEffect(() => {
+    let live = true;
+    setHomeState("Chargement des titres…");
+    setHome((h) => ({ ...h, tracks: [] }));
+    trending(mood.genre)
+      .then((data) => { if (live) { setHome(data); setHomeState(data.tracks.length ? "" : "Aucun titre pour cette humeur."); } })
+      .catch(() => live && setHomeState("Audius est injoignable. Vérifie ta connexion, ou importe tes MP3."));
+    return () => { live = false; };
+  }, [mood]);
+
+  const runSearch = async (text: string, from: Source) => {
+    const id = ++searchId.current;
+    setResults({ tracks: [], artists: [] });
+    if (text.trim().length < 2) return setSearchState("");
+    setSearchState("Recherche…");
+    try {
+      const data = from === "audius"
+        ? await searchAudius(text.trim())
+        : { tracks: await (from === "youtube" ? searchYouTube : searchSpotify)(text.trim()), artists: [] };
+      if (id !== searchId.current) return;
+      setResults(data);
+      setSearchState(data.tracks.length || data.artists.length ? "" : "Aucun résultat. Essaie une autre source ou un autre nom.");
+    } catch (error) {
+      if (id === searchId.current) setSearchState(error instanceof Error ? error.message : "Recherche indisponible.");
+    }
+  };
+
+  // Audius cherche pendant la saisie. YouTube et Spotify attendent la validation (quotas limités).
+  useEffect(() => {
+    if (source !== "audius") return;
+    const timer = window.setTimeout(() => runSearch(query, "audius"), 400);
+    return () => window.clearTimeout(timer);
+  }, [query, source]);
+
+  const chooseSource = (next: Source) => {
+    setSource(next);
+    searchId.current++;
+    setResults({ tracks: [], artists: [] });
+    setSearchState("");
+    if (next !== "audius") runSearch(query, next);
+  };
+
+  const searchFor = (text: string, from: Source = "audius") => {
+    setQuery(text); setSource(from); go("explore");
+    if (from !== "audius") runSearch(text, from);
+  };
+
+  const openArtist = async (next: Artist) => {
+    setArtist(next); setArtistData({ tracks: [], albums: [] }); setArtistState("Chargement…"); go("artist");
+    try {
+      const data = await artistDetails(next.id);
+      setArtistData(data);
+      setArtistState(data.tracks.length ? "" : "Aucun titre disponible.");
+    } catch {
+      setArtistState("Impossible de charger cet artiste.");
+    }
+  };
+
+  const openAlbum = async (id: string) => {
+    try {
+      const tracks = await albumTracks(id);
+      if (tracks.length) play(tracks, 0);
+    } catch {
+      setArtistState("Impossible de charger cet album.");
+    }
+  };
+
+  const reloadLocal = () => listLocal().then(setLocal).catch(() => setLibraryState("Ce navigateur bloque l'enregistrement des fichiers."));
+  useEffect(() => { reloadLocal(); }, []);
+
+  const addFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setLibraryState("Importation…");
+    try {
+      await importFiles([...files]);
+      await reloadLocal();
+      setLibraryState("");
+      navigator.storage?.persist?.();
+    } catch {
+      setLibraryState("Importation impossible : la mémoire du navigateur est peut-être pleine.");
+    }
+  };
+
+  const deleteLocal = async (track: Track) => {
+    await removeLocal(track.id);
+    setFavorites((list) => list.filter((t) => trackKey(t) !== trackKey(track)));
+    setRecent((list) => list.filter((t) => trackKey(t) !== trackKey(track)));
+    reloadLocal();
+  };
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!supabase || !session) return;
+    supabase.from("favorites").select("provider,provider_item_id,title,subtitle,artwork_url,item_url").eq("user_id", session.user.id)
+      .then(({ data }) => data && setFavorites((mine) => {
+        const merged = new Map(mine.map((t) => [trackKey(t), t]));
+        data.forEach((row: any) => {
+          const track: Track = { source: row.provider, id: row.provider_item_id, title: row.title, artist: row.subtitle || "", image: row.artwork_url || "", url: row.item_url || undefined };
+          merged.set(trackKey(track), track);
+        });
+        return [...merged.values()];
+      }));
+  }, [session?.user.id]);
+
+  const isLiked = (track?: Track) => !!track && favorites.some((t) => trackKey(t) === trackKey(track));
+
+  // Favoris gardés sur l'appareil, et copiés dans Supabase quand on est connecté.
+  const toggleLike = async () => {
+    const track = player.track;
+    if (!track) return;
+    const was = isLiked(track);
+    setFavorites((list) => was ? list.filter((t) => trackKey(t) !== trackKey(track)) : [track, ...list]);
+    if (!supabase || !session || track.source === "local") return;
+    const table = supabase.from("favorites");
+    const { error } = was
+      ? await table.delete().eq("user_id", session.user.id).eq("provider", track.source).eq("provider_item_id", track.id)
+      : await table.insert({ user_id: session.user.id, provider: track.source, provider_item_id: track.id, item_type: "track", title: track.title, subtitle: track.artist, artwork_url: track.image || null, item_url: track.url || null });
+    if (error) console.warn("Favori non synchronisé :", error.message);
+  };
+
+  const submitAuth = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!supabase) return setAuth((a) => ({ ...a, message: "Supabase n'est pas configuré dans Vercel." }));
+    setAuth((a) => ({ ...a, busy: true, message: "" }));
+    const credentials = { email: auth.email, password: auth.password };
+    const { data, error } = auth.signup ? await supabase.auth.signUp(credentials) : await supabase.auth.signInWithPassword(credentials);
+    const message = error ? error.message : auth.signup && !data.session ? "Compte créé. Confirme ton e-mail." : "";
+    setAuth((a) => ({ ...a, busy: false, message, password: error ? a.password : "" }));
+  };
+
+  const importButton = (
+    <label className="button">
+      <Icon name="upload" size={18} /> Importer des MP3
+      <input type="file" accept="audio/*,.mp3,.m4a" multiple onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+    </label>
+  );
+
+  const searchBox = (
+    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); if (view !== "explore") go("explore"); runSearch(query, source); }}>
+      <Icon name="search" size={18} />
+      <input type="search" value={query} placeholder="Titre ou artiste" aria-label="Rechercher"
+        onChange={(e) => { setQuery(e.target.value); if (view !== "explore") go("explore"); }} />
+    </form>
+  );
+
+  return (
+    <div className={`app${player.track ? " has-track" : ""}${player.track?.source === "youtube" ? " has-video" : ""}`}>
+      <nav className="nav" aria-label="Navigation">
+        <b className="brand">KORA</b>
+        {NAV.map((item) => (
+          <button key={item.view} className={view === item.view ? "active" : ""} onClick={() => go(item.view)}>
+            <Icon name={item.icon} size={22} /><span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <main className="page">
+        {(view === "home" || view === "explore") && (
+          <>
+            {view === "home" ? (
+              <header className="hello">
+                <h1>Ton son,<br />ton monde</h1>
+                <button className="avatar" onClick={() => go("profile")} aria-label="Mon profil">
+                  {session ? session.user.email?.[0].toUpperCase() : <Icon name="user" />}
+                </button>
+              </header>
+            ) : <h1>Explorer</h1>}
+            {searchBox}
+          </>
+        )}
+
+        {view === "home" && (
+          <>
+            <Section title="Playlists à explorer">
+              <div className="scroller">
+                {PLAYLISTS.map((name, i) => (
+                  <button key={name} className={`playlist tone-${i % 4}`} onClick={() => searchFor(name)}>
+                    <Icon name="music" size={30} /><span>{name}</span>
+                  </button>
+                ))}
+              </div>
+            </Section>
+            <Section title="Tes sources">
+              <div className="categories">
+                <button className="tone-1" onClick={() => go("library")}><Icon name="music" size={20} />Mes MP3</button>
+                <button className="tone-2" onClick={() => searchFor(query || "Afrobeats")}><Icon name="compass" size={20} />Audius</button>
+                <button className="tone-3" onClick={() => searchFor(query, "youtube")}><Icon name="video" size={20} />YouTube</button>
+              </div>
+            </Section>
+            <Section title="Selon ton humeur">
+              <div className="moods">
+                {MOODS.map((m) => (
+                  <button key={m.label} className={mood === m ? "active" : ""} aria-pressed={mood === m} onClick={() => setMood(m)}>
+                    <i><Icon name={m.icon} size={24} /></i>{m.label}
+                  </button>
+                ))}
+              </div>
+            </Section>
+            <Section title="Titres du moment" action={home.tracks.length ? "Tout lire" : undefined} onAction={() => play(home.tracks, 0)}>
+              {homeState && <p className="notice">{homeState}</p>}
+              <div className="scroller">
+                {home.tracks.slice(0, 10).map((track, i) => (
+                  <button key={track.id} className="release" onClick={() => play(home.tracks, i)}>
+                    <Cover src={track.image} seed={track.title} /><b>{track.title}</b><small>{track.artist}</small>
+                  </button>
+                ))}
+              </div>
+            </Section>
+            {home.artists.length > 0 && <Section title="Artistes à découvrir"><ArtistRow artists={home.artists} onOpen={openArtist} /></Section>}
+            {recent.length > 0 && (
+              <Section title="Écoutés récemment" action="Effacer" onAction={() => setRecent([])}>
+                <TrackList tracks={recent.slice(0, 5)} current={player.track} onPlay={(i) => play(recent, i)} />
+              </Section>
+            )}
+          </>
+        )}
+
+        {view === "explore" && (
+          <>
+            <div className="tabs" role="tablist">
+              {SEARCH_SOURCES.map((s) => (
+                <button key={s.source} role="tab" aria-selected={source === s.source} onClick={() => chooseSource(s.source)}>{s.label}</button>
+              ))}
+            </div>
+            {source !== "audius" && <button className="button wide" onClick={() => runSearch(query, source)}>Chercher sur {source === "youtube" ? "YouTube" : "Spotify"}</button>}
+            {searchState && <p className="notice" role="status">{searchState}</p>}
+            {results.artists.length > 0 && <Section title="Artistes"><ArtistRow artists={results.artists} onOpen={openArtist} /></Section>}
+            {results.tracks.length > 0 && (
+              <Section title="Titres">
+                <TrackList tracks={results.tracks} current={player.track} onPlay={(i) => play(results.tracks, i)}
+                  onArtist={(t) => openArtist({ source: "audius", id: t.artistId!, name: t.artist, image: t.image })} />
+              </Section>
+            )}
+            {!query && <p className="notice">Tape un nom pour chercher.</p>}
+          </>
+        )}
+
+        {view === "artist" && artist && (
+          <div className="artist">
+            <div className="hero">
+              <Cover src={artist.cover || artist.image} seed={artist.name} />
+              <button className="round" onClick={() => go("home")} aria-label="Retour"><Icon name="back" /></button>
+              <h1>{artist.name}</h1>
+            </div>
+            <button className="pill" aria-pressed={follows.includes(artist.id)}
+              onClick={() => setFollows((list) => list.includes(artist.id) ? list.filter((x) => x !== artist.id) : [...list, artist.id])}>
+              {follows.includes(artist.id) ? "Suivi" : "Suivre"}
+            </button>
+            {artist.followers !== undefined && <p className="muted">{artist.followers.toLocaleString("fr-FR")} abonnés sur Audius</p>}
+            {artistData.albums.length > 0 && (
+              <Section title="Discographie">
+                <div className="scroller">
+                  {artistData.albums.map((album) => (
+                    <button key={album.id} className="release" onClick={() => openAlbum(album.id)}>
+                      <Cover src={album.image} seed={album.name} /><b>{album.name}</b><small>Album</small>
+                    </button>
+                  ))}
+                </div>
+              </Section>
+            )}
+            {artistState && <p className="notice">{artistState}</p>}
+            {artistData.tracks.length > 0 && (
+              <Section title="Titres populaires">
+                <TrackList tracks={artistData.tracks} current={player.track} onPlay={(i) => play(artistData.tracks, i)} />
+                <button className="button wide play-all" onClick={() => play(artistData.tracks, 0)}><Icon name="play" size={16} /> Tout lire</button>
+              </Section>
+            )}
+          </div>
+        )}
+
+        {view === "library" && (
+          <>
+            <h1>Bibliothèque</h1>
+            {importButton}
+            <p className="muted">Tes fichiers restent sur cet appareil. Nomme-les « Artiste - Titre » pour un classement automatique.</p>
+            {libraryState && <p className="notice" role="status">{libraryState}</p>}
+            <Section title="Mes MP3" action={local.length ? "Tout lire" : undefined} onAction={() => play(local, 0)}>
+              {local.length
+                ? <TrackList tracks={local} current={player.track} onPlay={(i) => play(local, i)} onRemove={deleteLocal} />
+                : <p className="notice">Aucun fichier pour le moment. Importe tes morceaux pour les écouter sans connexion internet tant que cette page reste ouverte.</p>}
+            </Section>
+            <Section title="Favoris">
+              {favorites.length
+                ? <TrackList tracks={favorites} current={player.track} onPlay={(i) => play(favorites, i)} />
+                : <p className="notice">Touche le cœur dans le lecteur pour garder un titre ici.</p>}
+            </Section>
+          </>
+        )}
+
+        {view === "profile" && (
+          <>
+            <h1>Profil</h1>
+            {session ? (
+              <>
+                <p>{session.user.email}</p>
+                <button className="button" onClick={() => supabase?.auth.signOut()}>Se déconnecter</button>
+              </>
+            ) : (
+              <form className="auth" onSubmit={submitAuth}>
+                <p className="muted">Connecte-toi pour retrouver tes favoris sur tes autres appareils.</p>
+                <input type="email" required autoComplete="email" placeholder="Adresse e-mail" value={auth.email} onChange={(e) => setAuth({ ...auth, email: e.target.value })} />
+                <input type="password" required minLength={6} placeholder="Mot de passe" autoComplete={auth.signup ? "new-password" : "current-password"} value={auth.password} onChange={(e) => setAuth({ ...auth, password: e.target.value })} />
+                {auth.message && <p className="notice" role="alert">{auth.message}</p>}
+                <button className="button" disabled={auth.busy}>{auth.signup ? "Créer mon compte" : "Se connecter"}</button>
+                <button type="button" className="link" onClick={() => setAuth({ ...auth, signup: !auth.signup, message: "" })}>{auth.signup ? "J'ai déjà un compte" : "Créer un compte"}</button>
+              </form>
+            )}
+          </>
+        )}
+      </main>
+
+      {!expanded && <MiniPlayer player={player} onOpen={() => setExpanded(true)} />}
+      {expanded && <FullPlayer player={player} liked={isLiked(player.track)} onLike={toggleLike} onClose={() => setExpanded(false)} />}
+      <VideoDock player={player} expanded={expanded} />
+    </div>
+  );
 }
