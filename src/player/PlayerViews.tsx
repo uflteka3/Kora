@@ -6,36 +6,31 @@ import type { Player } from "./usePlayer";
 
 type Props = { player: Player; liked: boolean; onLike: () => void };
 
-export function MiniPlayer({ player, onOpen }: { player: Player; onOpen: () => void }) {
+export function MiniPlayer({ player, liked, onLike, onOpen }: Props & { onOpen: () => void }) {
   const { track, playing, time, duration } = player;
   if (!track) return null;
   return (
     <div className="mini">
       <button className="mini-main" onClick={onOpen} aria-label="Ouvrir le lecteur">
         <Cover src={track.image} seed={track.title} />
-        <span><b>{track.title}</b><small>{track.artist}</small></span>
+        <span><b>{track.title}</b><small>{track.source === "deezer" ? "Extrait · " : ""}{track.artist}</small></span>
       </button>
-      <button onClick={player.previous} aria-label="Précédent"><Icon name="previous" size={18} /></button>
-      <button onClick={player.toggle} aria-label={playing ? "Pause" : "Lire"}><Icon name={playing ? "pause" : "play"} size={20} /></button>
+      <button className={liked ? "liked" : ""} onClick={onLike} aria-pressed={liked} aria-label="Favori"><Icon name="heart" size={20} filled={liked} /></button>
+      <button className="side" onClick={player.previous} aria-label="Précédent"><Icon name="previous" size={18} /></button>
+      <button onClick={player.toggle} aria-label={playing ? "Pause" : "Lire"}><Icon name={playing ? "pause" : "play"} size={24} /></button>
       <button onClick={player.next} aria-label="Suivant"><Icon name="next" size={18} /></button>
       <i style={{ width: `${duration ? (time / duration) * 100 : 0}%` }} />
     </div>
   );
 }
 
-// Les 21 cordes de la kora : elles vibrent pendant la lecture et servent de barre de position.
-function Strings({ player }: { player: Player }) {
-  const { time, duration, playing } = player;
-  const progress = duration ? time / duration : 0;
+function Progress({ player }: { player: Player }) {
+  const { time, duration } = player;
+  const percent = duration ? (time / duration) * 100 : 0;
   return (
-    <div className={playing ? "strings playing" : "strings"}>
-      {Array.from({ length: 21 }, (_, i) => (
-        <i key={i} className={(i + 0.5) / 21 <= progress ? "done" : ""}
-          style={{ height: `${55 + Math.abs(10 - i) * 4.5}%`, animationDelay: `${(i % 7) * -0.13}s` }} />
-      ))}
-      <input type="range" min={0} max={duration || 1} step={1} value={Math.min(time, duration || 1)}
-        onChange={(e) => player.seek(Number(e.target.value))} aria-label="Position dans le titre" />
-    </div>
+    <input className="progress" type="range" min={0} max={duration || 1} step={1} value={Math.min(time, duration || 1)}
+      style={{ background: `linear-gradient(90deg, var(--accent) ${percent}%, rgba(255,255,255,.2) ${percent}%)` }}
+      onChange={(e) => player.seek(Number(e.target.value))} aria-label="Position dans le titre" />
   );
 }
 
@@ -48,6 +43,7 @@ export function FullPlayer({ player, liked, onLike, onClose, sleep, onSleep }: P
   const origin = { audius: "Audius", jamendo: "Jamendo", deezer: "Deezer", local: "" }[track.source];
   return (
     <div className="full" role="dialog" aria-label="Lecteur">
+      {track.image && <img className="backdrop" src={track.image} alt="" />}
       <div className="full-inner">
         <header>
           <button onClick={onClose} aria-label="Fermer le lecteur"><Icon name="down" /></button>
@@ -55,7 +51,7 @@ export function FullPlayer({ player, liked, onLike, onClose, sleep, onSleep }: P
           <button onClick={() => setShowQueue((v) => !v)} aria-label="File d'attente"><Icon name="list" /></button>
         </header>
 
-        {!showQueue && <div className={playing ? "calabash playing" : "calabash"}><Cover src={track.image} seed={track.title} /></div>}
+        {!showQueue && <div className={playing ? "artwork playing" : "artwork"}><Cover src={track.image} seed={track.title} /></div>}
 
         <div className="now">
           <span><h2>{track.title}</h2><p>{track.artist}</p></span>
@@ -69,7 +65,7 @@ export function FullPlayer({ player, liked, onLike, onClose, sleep, onSleep }: P
           </div>
         ) : (
           <>
-            <Strings player={player} />
+            <Progress player={player} />
             <div className="times"><span>{formatTime(time)}</span><span>{formatTime(duration)}</span></div>
           </>
         )}
@@ -87,7 +83,7 @@ export function FullPlayer({ player, liked, onLike, onClose, sleep, onSleep }: P
           <button className={sleep ? "pill on" : "pill"} onClick={() => onSleep(SLEEP[(SLEEP.indexOf(sleep) + 1) % SLEEP.length])}>
             {sleep ? `Arrêt dans ${sleep} min` : "Minuteur"}
           </button>
-          {track.url && origin && <a className="pill" href={track.url} target="_blank" rel="noreferrer">{track.source === "deezer" ? "Titre entier sur " : "Sur "}{origin}</a>}
+          {track.url && origin && track.source !== "deezer" && <a className="pill" href={track.url} target="_blank" rel="noreferrer">Sur {origin}</a>}
         </footer>
       </div>
     </div>

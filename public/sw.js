@@ -1,5 +1,5 @@
 // Garde l'application disponible hors connexion. Les recherches et les flux ne sont jamais mis en cache.
-const CACHE = "kora-v2";
+const CACHE = "kora-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

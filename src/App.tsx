@@ -6,14 +6,15 @@ import { importFiles, listLocal, removeLocal } from "./lib/local";
 import { useStored } from "./lib/storage";
 import { usePlayer } from "./player/usePlayer";
 import { FullPlayer, MiniPlayer } from "./player/PlayerViews";
-import { ArtistRow, Cover, Section, TrackList } from "./components";
+import { ArtistRow, Cover, Section, Shelf, TrackList } from "./components";
 import { Icon, type IconName } from "./icons";
 import { trackKey, type Artist, type Track } from "./types";
 import { useInstall } from "./lib/pwa";
 
 type View = "home" | "explore" | "library" | "profile" | "artist";
 
-const BANDS = ["Afrobeats", "Coupé-décalé", "Gospel", "Rap burkinabè", "Amapiano", "Mandingue"];
+const GENRES = ["Afrobeats", "Coupé-décalé", "Rap burkinabè", "Gospel", "Amapiano", "Mandingue", "Reggae", "Zouglou"];
+const FILTERS = [["all", "Tout"], ["full", "Titres complets"], ["hits", "Hits"], ["mine", "Mes MP3"]] as const;
 const MOODS: { label: string; tag?: string; genre?: string; icon: IconName }[] = [
   { label: "Tendances", icon: "trend" },
   { label: "Hip-hop", tag: "hiphop", genre: "Hip-Hop/Rap", icon: "drum" },
@@ -22,7 +23,7 @@ const MOODS: { label: string; tag?: string; genre?: string; icon: IconName }[] =
 ];
 const NAV: { view: View; label: string; icon: IconName }[] = [
   { view: "home", label: "Accueil", icon: "home" },
-  { view: "explore", label: "Explorer", icon: "compass" },
+  { view: "explore", label: "Rechercher", icon: "search" },
   { view: "library", label: "Bibliothèque", icon: "library" },
   { view: "profile", label: "Profil", icon: "user" }
 ];
@@ -54,6 +55,7 @@ export default function App() {
   }, [sleep]);
 
   const [mood, setMood] = useState(MOODS[0]);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [full, setFull] = useState<Track[]>([]);
   const [fullState, setFullState] = useState("Chargement des titres…");
   const [top, setTop] = useState<{ tracks: Track[]; artists: Artist[] }>({ tracks: [], artists: [] });
@@ -116,6 +118,7 @@ export default function App() {
   }, [query]);
 
   const searchFor = (text: string) => { setQuery(text); go("explore"); };
+  const featured = full[0];
 
   const text = query.trim();
   const mine = text.length >= 2 ? local.filter((t) => `${t.title} ${t.artist}`.toLowerCase().includes(text.toLowerCase())) : [];
@@ -227,10 +230,10 @@ export default function App() {
   );
 
   const searchBox = (
-    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); if (view !== "explore") go("explore"); (document.activeElement as HTMLElement)?.blur(); }}>
+    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); }}>
       <Icon name="search" size={18} />
       <input type="search" value={query} placeholder="Un titre, un artiste…" aria-label="Rechercher"
-        onChange={(e) => { setQuery(e.target.value); if (view !== "explore") go("explore"); }} />
+        onChange={(e) => setQuery(e.target.value)} />
     </form>
   );
 
@@ -246,104 +249,110 @@ export default function App() {
       </nav>
 
       <main className="page">
-        {(view === "home" || view === "explore") && (
-          <>
-            {view === "home" ? (
-              <header className="hello">
-                <h1><small>{greeting()}</small>Que joue ta kora ?</h1>
-                <button className="avatar" onClick={() => go("profile")} aria-label="Mon profil">
-                  {session ? session.user.email?.[0].toUpperCase() : <Icon name="user" />}
-                </button>
-              </header>
-            ) : <h1>Explorer</h1>}
-            {searchBox}
-          </>
-        )}
-
         {view === "home" && (
           <>
-            {recent.length > 0 && (
+            <header className="hello">
+              <h1>{greeting()}</h1>
+              <button className="avatar" onClick={() => go("profile")} aria-label="Mon profil">
+                {session ? session.user.email?.[0].toUpperCase() : <Icon name="user" />}
+              </button>
+            </header>
+            <div className="filters">
+              {FILTERS.map(([id, label]) => <button key={id} className="pill" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}
+            </div>
+
+            {filter === "all" && recent.length > 0 && (
               <div className="quick">
                 {recent.slice(0, 6).map((track, i) => (
                   <button key={trackKey(track)} onClick={() => play(recent, i)}><Cover src={track.image} seed={track.title} /><b>{track.title}</b></button>
                 ))}
               </div>
             )}
-            <button className="mix" onClick={playMix} disabled={!local.length && !full.length && !favorites.length}>
-              <span><b>Mon mélange</b><small>Tes titres et ceux du moment, dans le désordre</small></span>
-              <i><Icon name="play" size={24} /></i>
-            </button>
+
+            {(filter === "all" || filter === "full") && (
+              <>
+                {featured && (
+                  <div className="featured">
+                    <Cover src={featured.image} seed={featured.title} />
+                    <div>
+                      <small>À la une, en entier</small>
+                      <h2>{featured.title}</h2>
+                      <p>{featured.artist}</p>
+                      <span>
+                        <button className="button" onClick={() => play(full, 0)}><Icon name="play" size={16} /> Écouter</button>
+                        <button className="pill" onClick={playMix}><Icon name="shuffle" size={16} /> Mon mélange</button>
+                      </span>
+                    </div>
+                  </div>
+                )}
+                <div className="filters">
+                  {MOODS.map((m) => <button key={m.label} className="pill" aria-pressed={mood === m} onClick={() => setMood(m)}>{m.label}</button>)}
+                </div>
+                <Section title="Titres complets" action={full.length ? "Tout lire" : undefined} onAction={() => play(full, 0)}>
+                  {fullState && <p className="notice">{fullState}</p>}
+                  <Shelf tracks={full.slice(1, 15)} current={player.track} onPlay={(i) => play(full, i + 1)} />
+                  <p className="credit">Jamendo et Audius</p>
+                </Section>
+              </>
+            )}
+
             {install.available && (
               <div className="install">
                 <span><b>Installe Kora</b><small>{install.hint || "Une icône sur ton écran, comme une vraie application."}</small></span>
-                {!install.hint && <button className="pill on" onClick={install.prompt}>Installer</button>}
+                {!install.hint && <button className="pill" onClick={install.prompt}>Installer</button>}
                 <button className="chip" onClick={install.dismiss} aria-label="Masquer">✕</button>
               </div>
             )}
-            <Section title="Les hits">
-              <p className="credit">Extraits de 30 secondes, fournis par Deezer</p>
-              {topState && <p className="notice">{topState}</p>}
-              <div className="scroller">
-                {top.tracks.slice(0, 12).map((track, i) => (
-                  <button key={track.id} className="release" onClick={() => play(top.tracks, i)}>
-                    <Cover src={track.image} seed={track.title} /><b>{track.title}</b><small>{track.artist}</small>
-                  </button>
-                ))}
-              </div>
-            </Section>
-            {top.artists.length > 0 && <Section title="Artistes du moment"><ArtistRow artists={top.artists} onOpen={openArtist} /></Section>}
-            <Section title="Selon ton humeur">
-              <div className="moods">
-                {MOODS.map((m) => (
-                  <button key={m.label} className={mood === m ? "active" : ""} aria-pressed={mood === m} onClick={() => setMood(m)}>
-                    <i><Icon name={m.icon} size={24} /></i>{m.label}
-                  </button>
-                ))}
-              </div>
-            </Section>
-            <Section title="En entier" action={full.length ? "Tout lire" : undefined} onAction={() => play(full, 0)}>
-              <p className="credit">Artistes indépendants de Jamendo et Audius</p>
-              {fullState && <p className="notice">{fullState}</p>}
-              <div className="scroller">
-                {full.slice(0, 14).map((track, i) => (
-                  <button key={trackKey(track)} className="release" onClick={() => play(full, i)}>
-                    <Cover src={track.image} seed={track.title} /><b>{track.title}</b><small>{track.artist}</small>
-                  </button>
-                ))}
-              </div>
-            </Section>
-            <Section title="Les pagnes">
-              <div className="scroller">
-                {BANDS.map((name, i) => (
-                  <button key={name} className={`band weave-${i % 3}`} onClick={() => searchFor(name)}><span>{name}</span></button>
-                ))}
-              </div>
-            </Section>
+
+            {(filter === "all" || filter === "hits") && (
+              <>
+                <Section title="Top 10 des hits">
+                  <p className="credit">Extraits de 30 secondes, fournis par Deezer</p>
+                  {topState && <p className="notice">{topState}</p>}
+                  <div className="ranking">
+                    <TrackList tracks={top.tracks.slice(0, 10)} current={player.track} onPlay={(i) => play(top.tracks, i)} />
+                  </div>
+                </Section>
+                {top.artists.length > 0 && <Section title="Artistes populaires"><ArtistRow artists={top.artists} onOpen={openArtist} /></Section>}
+              </>
+            )}
+
+            {filter === "mine" && (
+              <Section title="Mes MP3" action="Gérer" onAction={() => go("library")}>
+                {local.length
+                  ? <TrackList tracks={local} current={player.track} onPlay={(i) => play(local, i)} />
+                  : <p className="notice">Aucun fichier. Importe tes morceaux depuis la bibliothèque.</p>}
+              </Section>
+            )}
           </>
         )}
 
         {view === "explore" && (
           <>
+            <h1>Rechercher</h1>
+            {searchBox}
             {!text && (
-              <div className="scroller">
-                {BANDS.map((name) => <button key={name} className="pill" onClick={() => searchFor(name)}>{name}</button>)}
-              </div>
+              <Section title="Parcourir">
+                <div className="genres">
+                  {GENRES.map((name, i) => <button key={name} className={`tone-${i % 4}`} onClick={() => searchFor(name)}>{name}<Icon name="music" size={44} /></button>)}
+                </div>
+              </Section>
             )}
             {searchState && <p className="notice" role="status">{searchState}</p>}
-            {results.artists.length > 0 && <Section title="Artistes"><ArtistRow artists={results.artists} onOpen={openArtist} /></Section>}
             {mine.length > 0 && <Section title="Dans tes fichiers"><TrackList tracks={mine} current={player.track} onPlay={(i) => play(mine, i)} /></Section>}
+            {results.full.length > 0 && (
+              <Section title="Titres complets">
+                <TrackList tracks={results.full.slice(0, 8)} current={player.track} onPlay={(i) => play(results.full, i)}
+                  onArtist={(t) => openArtist({ source: t.source, id: t.artistId!, name: t.artist, image: t.image })} />
+                <p className="credit">Jamendo et Audius</p>
+              </Section>
+            )}
+            {results.artists.length > 0 && <Section title="Artistes"><ArtistRow artists={results.artists} onOpen={openArtist} /></Section>}
             {results.previews.length > 0 && (
-              <Section title="Grands titres">
+              <Section title="Hits en extrait">
                 <p className="credit">Extraits de 30 secondes, fournis par Deezer</p>
                 <TrackList tracks={results.previews.slice(0, 10)} current={player.track} onPlay={(i) => play(results.previews, i)}
                   onArtist={(t) => openArtist({ source: "deezer", id: t.artistId!, name: t.artist, image: t.image })} />
-              </Section>
-            )}
-            {results.full.length > 0 && (
-              <Section title="En entier">
-                <p className="credit">Jamendo et Audius</p>
-                <TrackList tracks={results.full} current={player.track} onPlay={(i) => play(results.full, i)}
-                  onArtist={(t) => openArtist({ source: t.source, id: t.artistId!, name: t.artist, image: t.image })} />
               </Section>
             )}
           </>
@@ -423,7 +432,7 @@ export default function App() {
         )}
       </main>
 
-      {!expanded && <MiniPlayer player={player} onOpen={() => setExpanded(true)} />}
+      {!expanded && <MiniPlayer player={player} liked={isLiked(player.track)} onLike={toggleLike} onOpen={() => setExpanded(true)} />}
       {expanded && <FullPlayer sleep={sleep} onSleep={setSleep} player={player} liked={isLiked(player.track)} onLike={toggleLike} onClose={() => setExpanded(false)} />}
     </div>
   );

@@ -63,3 +63,16 @@ export function ArtistRow({ artists, onOpen }: { artists: Artist[]; onOpen: (art
     </div>
   );
 }
+
+export function Shelf({ tracks, current, onPlay }: { tracks: Track[]; current?: Track; onPlay: (index: number) => void }) {
+  return (
+    <div className="scroller">
+      {tracks.map((track, i) => (
+        <button key={trackKey(track)} className={current && trackKey(current) === trackKey(track) ? "card current" : "card"} onClick={() => onPlay(i)}>
+          <span className="art-wrap"><Cover src={track.image} seed={track.title} /><i><Icon name="play" size={18} /></i></span>
+          <b>{track.title}</b><small>{track.artist}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
