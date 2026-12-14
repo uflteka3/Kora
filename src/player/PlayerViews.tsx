@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { Cover, TrackList } from "../components";
 import { Icon } from "../icons";
 import { formatTime } from "../types";
@@ -45,18 +45,17 @@ export function FullPlayer({ player, liked, onLike, onClose, sleep, onSleep }: P
   const [showQueue, setShowQueue] = useState(false);
   const { track, playing, time, duration } = player;
   if (!track) return null;
-  const video = track.source === "youtube";
+  const origin = { audius: "Audius", jamendo: "Jamendo", deezer: "Deezer", local: "" }[track.source];
   return (
     <div className="full" role="dialog" aria-label="Lecteur">
       <div className="full-inner">
         <header>
           <button onClick={onClose} aria-label="Fermer le lecteur"><Icon name="down" /></button>
-          <span>{video ? "Clip" : "En écoute"}</span>
+          <span>{track.source === "deezer" ? "Extrait de 30 secondes" : "En écoute"}</span>
           <button onClick={() => setShowQueue((v) => !v)} aria-label="File d'attente"><Icon name="list" /></button>
         </header>
 
-        {video ? <div className="video-slot" id="video-slot" />
-          : !showQueue && <div className={playing ? "calabash playing" : "calabash"}><Cover src={track.image} seed={track.title} /></div>}
+        {!showQueue && <div className={playing ? "calabash playing" : "calabash"}><Cover src={track.image} seed={track.title} /></div>}
 
         <div className="now">
           <span><h2>{track.title}</h2><p>{track.artist}</p></span>
@@ -88,30 +87,10 @@ export function FullPlayer({ player, liked, onLike, onClose, sleep, onSleep }: P
           <button className={sleep ? "pill on" : "pill"} onClick={() => onSleep(SLEEP[(SLEEP.indexOf(sleep) + 1) % SLEEP.length])}>
             {sleep ? `Arrêt dans ${sleep} min` : "Minuteur"}
           </button>
-          {track.url && <a className="pill" href={track.url} target="_blank" rel="noreferrer">Original</a>}
+          {track.url && origin && <a className="pill" href={track.url} target="_blank" rel="noreferrer">{track.source === "deezer" ? "Titre entier sur " : "Sur "}{origin}</a>}
         </footer>
       </div>
     </div>
   );
 }
 
-// Un seul lecteur YouTube, toujours visible (200 × 200 minimum) : dans le grand lecteur ou en vignette.
-export function VideoDock({ player, expanded }: { player: Player; expanded: boolean }) {
-  const active = player.track?.source === "youtube";
-  const [box, setBox] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const slot = expanded ? document.getElementById("video-slot") : null;
-      const rect = slot?.getBoundingClientRect();
-      setBox(rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null);
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    document.addEventListener("scroll", measure, true);
-    return () => { window.removeEventListener("resize", measure); document.removeEventListener("scroll", measure, true); };
-  }, [expanded, player.track, player.error]);
-  return (
-    <div ref={player.youtubeHost} className={`video-dock${active ? "" : " off"}${box ? " in-player" : ""}`}
-      style={box && active ? box : undefined} />
-  );
-}

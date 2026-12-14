@@ -15,7 +15,6 @@ const paths = {
   back: <path d="m14 5-7 7 7 7" />,
   list: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
   music: <><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></>,
-  video: <><rect x="3" y="5" width="18" height="14" rx="4" /><path d="m10 9 5 3-5 3z" fill="currentColor" /></>,
   upload: <path d="M12 16V4m-5 5 5-5 5 5M4 17v3h16v-3" />,
   trash: <path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13" />,
   trend: <path d="M5 20v-7M12 20V4M19 20v-11" />,

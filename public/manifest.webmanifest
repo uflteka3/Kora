@@ -1,7 +1,7 @@
 {
   "name": "Kora",
   "short_name": "Kora",
-  "description": "Ta musique, tes clips et tes MP3.",
+  "description": "Ta musique et tes MP3.",
   "lang": "fr",
   "id": "/",
   "start_url": "/",

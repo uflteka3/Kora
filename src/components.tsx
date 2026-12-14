@@ -42,6 +42,7 @@ export function TrackList({ tracks, current, onPlay, onRemove, onArtist }: ListP
           {onArtist && track.artistId
             ? <button className="chip" onClick={() => onArtist(track)} aria-label={`Voir ${track.artist}`}><Icon name="user" size={16} /></button>
             : <span className="tag">{SOURCE_LABEL[track.source]}</span>}
+          {onArtist && track.source === "deezer" && <span className="tag">Extrait</span>}
           <time>{track.duration ? formatTime(track.duration) : ""}</time>
           {onRemove && <button className="chip" onClick={() => onRemove(track)} aria-label={`Supprimer ${track.title}`}><Icon name="trash" size={16} /></button>}
         </li>
